@@ -9,7 +9,7 @@ Official references:
 - https://docs.comfy.org/tutorials/video/wan/wan2_2
 - https://docs.comfy.org/built-in-nodes/SaveVideo
 
-The current adapter reads ComfyUI saved-video previews, which may appear under the UI preview structure in history, and only completes when a real video file has been retrieved.
+The adapter searches ComfyUI history for saved video-preview records and only completes after it downloads a real video file. Multi-scene jobs repeat the same user-installed workflow sequentially, then use FFmpeg to normalize and assemble the returned clips.
 
 ## Hardware warning
 
@@ -18,6 +18,10 @@ The ComfyUI Wan 2.2 guide describes its TI2V 5B workflow as suitable for around 
 The previously reported machine has 4 GB dedicated VRAM and 8 GB system RAM. That is below the 8 GB VRAM reference. Do not download a large video model for that machine without a specific compatibility review.
 
 AMD's Windows ROCm compatibility matrix lists selected Radeon RX 7000/9000 and Radeon AI hardware; it does not list the RX 6500M. Do not assume official ROCm support for that GPU. Recheck AMD's compatibility matrix before selecting a future GPU or installing its runtime.
+
+## Known product gaps
+
+The current release does not synthesize narration, align subtitles, condition all shots on a shared reference image, or prove character identity across scene clips. The prompt planner repeats a character description, but text prompting alone cannot guarantee identical characters.
 
 ## Licensing
 

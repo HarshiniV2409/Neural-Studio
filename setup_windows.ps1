@@ -26,4 +26,5 @@ CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 "@ | Set-Content -Encoding UTF8 $EnvFile
 }
 Write-Host "Setup complete. No model weights were downloaded." -ForegroundColor Green
+if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { Write-Warning "FFmpeg is required for multi-scene MP4 assembly. Install it separately (winget install Gyan.FFmpeg), then reopen the terminal." }
 Write-Host "Start ComfyUI separately, then run run_windows.bat." -ForegroundColor Yellow

@@ -241,7 +241,7 @@ function App() {
               {storyboard && <div className="storyboard">
                 <div className="storyboard-title"><b>{storyboard.title}</b><small>{storyboard.scenes.length} SCENES · OFFLINE TEMPLATE</small></div>
                 {storyboard.scenes.map((scene, index) => <div className="story-scene" key={scene.id}>
-                  <div><b>{String(index + 1).padStart(2, "0")} · {scene.label}</b><small>{scene.seconds}s planned · {scene.narration || "Silent visual beat"}</small></div>
+                  <div><b>{String(index + 1).padStart(2, "0")} · {scene.label}</b><small>{scene.narration || "Silent visual beat"}</small></div>
                   <button type="button" onClick={() => setPrompt(scene.prompt)}>Use prompt</button>
                 </div>)}
                 <button className="primary" disabled={!ready || !!busy} onClick={generateStory}>
@@ -273,7 +273,7 @@ function App() {
               {!job ? <div className="empty">Your generation result will appear here. No sample or placeholder video is shown.</div> :
                 <div className="job">
                   <div className="job-line"><b>{job.status.toUpperCase()}</b><span>Seed: {job.seed}</span></div>
-                  {job.status === "running" && <div className="progress loading"><i style={{ width: (job.progress || 8) + "%" }} /></div>}
+                  {job.status === "running" && <div className="progress loading"><i style={{ width: (job.progress || 35) + "%" }} /></div>}
                   {job.status === "completed" && <div className="progress"><i style={{ width: "100%" }} /></div>}
                   {job.scene_total && <small>Scenes completed: {job.scenes_completed || 0} / {job.scene_total}{job.current_scene ? " · " + job.current_scene : ""}</small>}
                   <small>Job ID: {job.job_id}</small>
