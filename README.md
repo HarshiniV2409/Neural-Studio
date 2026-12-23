@@ -1,46 +1,34 @@
 # Neural Studio
 
-A local-first AI video production workstation. The project is intended to generate animated scenes on the user's own computer, keep recurring characters visually consistent, create local narration, and render finished videos without hosted video-generation APIs.
+Neural Studio is a local-first AI video generation workstation. It provides a React interface and a FastAPI bridge to a ComfyUI server running on the user's own computer.
 
-## Project status
+## Current implementation
 
-This repository is the **initial engineering foundation**, not a completed text-to-video generator.
+- React + Vite studio interface with 3D story, stickman comedy and stickman history prompt presets.
+- Import of ComfyUI API-format workflow JSON.
+- Configurable node/input bindings for prompt, negative prompt, seed, width, height and frame count.
+- Local job submission through ComfyUI, queue execution polling, error reporting and retrieval of saved video files.
+- Local data/output directory configuration. Model weights and generated media are excluded from Git.
+- Backend unit tests and GitHub Actions checks.
 
-The carried-forward application scaffold includes:
-- Offline storyboard templates for 3D cartoon, stickman comedy, and stickman history formats.
-- Local Windows speech synthesis through System.Speech.
-- Local project/asset/export storage.
-- FFmpeg-assisted video assembly.
-- Hardware and local-runtime detection.
+**Important:** this is the first working application layer, not a bundled foundation model or a verified one-click story-to-video product. A local ComfyUI installation, model files, custom nodes and a compatible Save Video workflow must be installed separately. No generated MP4 has yet been verified on the user's PC.
 
-Still required before calling this a working AI video generator:
-- A tested, end-to-end adapter to a local video inference runtime.
-- A supported model workflow and model installation guide.
-- Real generated MP4 verification on compatible hardware.
-- Automated tests for generation, cancellation, progress, and output handling.
+## Run on Windows
+
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). The intended app and media location is D:. The setup script installs the app only; it does not download video model weights.
 
 ## Architecture
 
-- Frontend: React + Vite.
-- Backend: FastAPI.
-- Media assembly: FFmpeg.
-- Local speech: Windows System.Speech.
-- Local video inference: adapter-based integration with ComfyUI or another compatible open-source runtime, selected after hardware and license checks.
-- Storage: configurable local directory, with the intended Windows location on D:.
+- Frontend: React + Vite
+- Backend: FastAPI + HTTPX
+- Local inference: ComfyUI server API
+- Job/output storage: local filesystem
+- Model/workflow selection: user-installed ComfyUI workflow, with explicit node mapping
 
-## Non-negotiable development rules
+## Creative reference notes
 
-1. No Google Flow, Gemini, or paid hosted video-generation API in the local generation path.
-2. A runtime status check or button is not video generation.
-3. Do not commit model weights or generated media to Git.
-4. Check model/runtime licenses before recommending or packaging them.
-5. Check hardware compatibility before downloading large models.
-6. Do not modify the separate HookForge-AI repository.
-
-## Start here
-
-See [development setup](docs/DEVELOPMENT.md) and [reference analysis](docs/REFERENCE_ANALYSIS.md).
+The initial prompt presets are based on three styles in the six videos supplied for the project. See [docs/REFERENCE_ANALYSIS.md](docs/REFERENCE_ANALYSIS.md).
 
 ## License
 
-Application code: MIT. Third-party runtimes, model weights, and assets retain their own licenses and are not included here.
+Application code: MIT. ComfyUI, model weights, custom nodes and third-party assets are separate components with their own licenses.
