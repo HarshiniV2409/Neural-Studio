@@ -5,6 +5,8 @@ import json
 import mimetypes
 import os
 import secrets
+import shutil
+import subprocess
 import time
 import uuid
 from pathlib import Path
@@ -18,6 +20,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from workflow_adapter import apply_bindings, find_video_reference, validate_workflow
+from storyboard import build_storyboard
 
 load_dotenv()
 ROOT = Path(__file__).resolve().parent
@@ -67,6 +70,25 @@ class WorkflowImport(BaseModel):
 
 class GenerateRequest(BaseModel):
     prompt: str = Field(min_length=3, max_length=4000)
+    negative_prompt: str = Field(default="low quality, flicker, distortion, text, watermark", max_length=2000)
+    seed: int | None = Field(default=None, ge=0, le=2**63 - 1)
+    width: int = Field(default=480, ge=256, le=1920)
+    height: int = Field(default=832, ge=256, le=1920)
+    frames: int = Field(default=49, ge=9, le=241)
+
+class StoryboardRequest(BaseModel):
+    topic: str = Field(min_length=3, max_length=500)
+    style: str = "3d_story"
+    duration: int = Field(default=45, ge=15, le=150)
+
+
+class StoryScene(BaseModel):
+    label: str = Field(min_length=1, max_length=80)
+    prompt: str = Field(min_length=3, max_length=4000)
+
+
+class GenerateStoryRequest(BaseModel):
+    scenes: list[StoryScene] = Field(min_length=2, max_length=10)
     negative_prompt: str = Field(default="low quality, flicker, distortion, text, watermark", max_length=2000)
     seed: int | None = Field(default=None, ge=0, le=2**63 - 1)
     width: int = Field(default=480, ge=256, le=1920)
@@ -179,61 +201,186 @@ async def generate(body: GenerateRequest):
     return public_job(job)
 
 
+@app.post("/api/storyboard")
+async def storyboard(body: StoryboardRequest):
+    try:
+        return build_storyboard(body.topic, body.style, body.duration)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/generate-story")
+async def generate_story(body: GenerateStoryRequest):
+    saved = load_workflow()
+    if not saved:
+        raise HTTPException(status_code=409, detail="Import a ComfyUI API workflow first.")
+    workflow, bindings = saved
+    base_seed = body.seed if body.seed is not None else secrets.randbelow(2**31 - 1)
+    graphs = []
+    try:
+        for index, scene in enumerate(body.scenes):
+            graph = apply_bindings(workflow, bindings, {
+                "prompt": scene.prompt.strip(),
+                "negative_prompt": body.negative_prompt,
+                "seed": (base_seed + index) % (2**63 - 1),
+                "width": body.width,
+                "height": body.height,
+                "frames": body.frames,
+            })
+            graphs.append(graph)
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    job_id = uuid.uuid4().hex[:12]
+    job = {
+        "job_id": job_id, "kind": "story", "status": "queued", "progress": 0,
+        "created_at": time.time(), "updated_at": time.time(),
+        "seed": base_seed, "scene_total": len(body.scenes), "scenes_completed": 0,
+        "scene_labels": [scene.label for scene in body.scenes],
+        "video_url": None, "error": None,
+    }
+    JOBS[job_id] = job
+    save_job(job)
+    asyncio.create_task(run_story_job(job_id, graphs, body.width, body.height))
+    return public_job(job)
+
+
 async def run_job(job_id: str, graph: dict[str, Any]):
     job = JOBS[job_id]
     async with RUN_LOCK:
-        job["status"] = "running"
-        job["updated_at"] = time.time()
+        job.update(status="running", updated_at=time.time())
         save_job(job)
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=60)) as client:
-                response = await client.post(
-                    f"{COMFY}/prompt", json={"prompt": graph, "client_id": CLIENT_ID}
-                )
-                if response.is_error:
-                    try:
-                        detail = response.json()
-                    except ValueError:
-                        detail = response.text[:1500]
-                    raise RuntimeError(f"ComfyUI rejected workflow: {detail}")
-                submitted = response.json()
-                prompt_id = submitted.get("prompt_id")
-                if not prompt_id:
-                    raise RuntimeError(f"ComfyUI did not return a prompt_id: {submitted}")
-                job["comfy_prompt_id"] = prompt_id
-                job["queue_position"] = submitted.get("number")
-                save_job(job)
-
-                deadline = time.monotonic() + TIMEOUT
-                while time.monotonic() < deadline:
-                    await asyncio.sleep(2)
-                    history_response = await client.get(f"{COMFY}/history/{prompt_id}")
-                    history_response.raise_for_status()
-                    history = history_response.json()
-                    item = history.get(prompt_id)
-                    if not item:
-                        continue
-                    video_ref = find_video_reference(item)
-                    status = item.get("status") or {}
-                    if video_ref:
-                        await download_video(client, job, video_ref)
-                        job.update(status="completed", progress=100, updated_at=time.time())
-                        save_job(job)
-                        return
-                    if str(status.get("status_str", "")).lower() in {"error", "failed"}:
-                        raise RuntimeError(f"ComfyUI execution failed: {status.get('messages', [])[-3:]}")
-                raise TimeoutError(f"No video output received within {TIMEOUT} seconds.")
+                video_ref = await submit_and_wait(client, graph)
+                await download_video(client, job, video_ref, "generated")
+            job.update(
+                status="completed", progress=100,
+                video_url=f"/api/jobs/{job_id}/video", updated_at=time.time()
+            )
+            save_job(job)
         except Exception as exc:
             job.update(status="failed", error=str(exc)[:3000], updated_at=time.time())
             save_job(job)
 
 
-async def download_video(client: httpx.AsyncClient, job: dict[str, Any], ref: dict[str, str]):
-    path = OUT / job["job_id"] / f"generated{Path(ref['filename']).suffix.lower()}"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    suffix = path.suffix
+async def run_story_job(
+    job_id: str, graphs: list[dict[str, Any]], width: int, height: int
+):
+    job = JOBS[job_id]
+    async with RUN_LOCK:
+        job.update(status="running", updated_at=time.time())
+        save_job(job)
+        try:
+            if not shutil.which("ffmpeg"):
+                raise RuntimeError("FFmpeg is required to assemble scene clips. Install FFmpeg and add it to PATH.")
+            scene_paths = []
+            async with httpx.AsyncClient(timeout=httpx.Timeout(30, read=60)) as client:
+                for index, graph in enumerate(graphs):
+                    video_ref = await submit_and_wait(client, graph)
+                    path = await download_video(
+                        client, job, video_ref, f"scene_{index + 1:02d}"
+                    )
+                    scene_paths.append(path)
+                    job.update(
+                        scenes_completed=index + 1,
+                        progress=int((index + 1) / len(graphs) * 90),
+                        current_scene=job["scene_labels"][index],
+                        updated_at=time.time(),
+                    )
+                    save_job(job)
+            final_path = OUT / job_id / "generated.mp4"
+            await asyncio.to_thread(assemble_story, scene_paths, final_path, width, height)
+            job.update(
+                status="completed", progress=100,
+                video_url=f"/api/jobs/{job_id}/video",
+                video_filename=final_path.name,
+                updated_at=time.time(),
+            )
+            save_job(job)
+        except Exception as exc:
+            job.update(status="failed", error=str(exc)[:3000], updated_at=time.time())
+            save_job(job)
+
+
+async def submit_and_wait(
+    client: httpx.AsyncClient, graph: dict[str, Any]
+) -> dict[str, str]:
+    response = await client.post(
+        f"{COMFY}/prompt", json={"prompt": graph, "client_id": CLIENT_ID}
+    )
+    if response.is_error:
+        try:
+            detail = response.json()
+        except ValueError:
+            detail = response.text[:1500]
+        raise RuntimeError(f"ComfyUI rejected workflow: {detail}")
+    submitted = response.json()
+    prompt_id = submitted.get("prompt_id")
+    if not prompt_id:
+        raise RuntimeError(f"ComfyUI did not return a prompt_id: {submitted}")
+
+    deadline = time.monotonic() + TIMEOUT
+    while time.monotonic() < deadline:
+        await asyncio.sleep(2)
+        history_response = await client.get(f"{COMFY}/history/{prompt_id}")
+        history_response.raise_for_status()
+        item = history_response.json().get(prompt_id)
+        if not item:
+            continue
+        video_ref = find_video_reference(item)
+        status = item.get("status") or {}
+        if video_ref:
+            return video_ref
+        if str(status.get("status_str", "")).lower() in {"error", "failed"}:
+            raise RuntimeError(f"ComfyUI execution failed: {status.get('messages', [])[-3:]}")
+    raise TimeoutError(f"No video output received within {TIMEOUT} seconds.")
+
+
+def assemble_story(scene_paths: list[Path], final_path: Path, width: int, height: int):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("FFmpeg executable was not found.")
+    args = [ffmpeg, "-y"]
+    for path in scene_paths:
+        args.extend(["-i", str(path)])
+    filters = []
+    video_labels = []
+    for index in range(len(scene_paths)):
+        label = f"v{index}"
+        filters.append(
+            f"[{index}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,"
+            f"format=yuv420p[{label}]"
+        )
+        video_labels.append(f"[{label}]")
+    filters.append(
+        "".join(video_labels) + f"concat=n={len(scene_paths)}:v=1:a=0[outv]"
+    )
+    final_path.parent.mkdir(parents=True, exist_ok=True)
+    args.extend([
+        "-filter_complex", ";".join(filters), "-map", "[outv]",
+        "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+        "-movflags", "+faststart", str(final_path),
+    ])
+    result = subprocess.run(args, capture_output=True, text=True, timeout=3600)
+    if result.returncode or not final_path.exists() or final_path.stat().st_size == 0:
+        raise RuntimeError("FFmpeg could not assemble the scene clips: " + result.stderr[-2500:])
+
+
+
+
+async def download_video(
+    client: httpx.AsyncClient,
+    job: dict[str, Any],
+    ref: dict[str, str],
+    output_name: str,
+) -> Path:
+    suffix = Path(ref["filename"]).suffix.lower()
     if suffix not in {".mp4", ".webm", ".mov", ".mkv"}:
         raise RuntimeError(f"Workflow output is {suffix or 'unknown'}, not a supported video format.")
+    path = OUT / job["job_id"] / f"{output_name}{suffix}"
+    path.parent.mkdir(parents=True, exist_ok=True)
     total = 0
     try:
         async with client.stream(
@@ -254,7 +401,7 @@ async def download_video(client: httpx.AsyncClient, job: dict[str, Any], ref: di
     if total == 0:
         path.unlink(missing_ok=True)
         raise RuntimeError("ComfyUI returned an empty video file.")
-    job.update(video_url=f"/api/jobs/{job['job_id']}/video", video_filename=path.name)
+    return path
 
 
 @app.get("/api/jobs/{job_id}")
