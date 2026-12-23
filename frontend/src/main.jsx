@@ -16,6 +16,9 @@ const presets = {
 
 function App() {
   const [status, setStatus] = useState(null);
+  const [topic, setTopic] = useState("A farmer discovers a strange seed");
+  const [storyboard, setStoryboard] = useState(null);
+  const [plannerBusy, setPlannerBusy] = useState(false);
   const [workflowFile, setWorkflowFile] = useState(null);
   const [bindings, setBindings] = useState({
     prompt: { node_id: "", input_name: "text" },
@@ -138,6 +141,54 @@ function App() {
     }
   }
 
+  async function makeStoryboard() {
+    setPlannerBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const board = await api("/api/storyboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic, style, duration: 45 })
+      });
+      setStoryboard(board);
+      setNotice(board.notice);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setPlannerBusy(false);
+    }
+  }
+
+  async function generateStory() {
+    if (!storyboard?.scenes?.length) return;
+    setBusy("story");
+    setError("");
+    setNotice("");
+    setJob(null);
+    try {
+      const data = await api("/api/generate-story", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scenes: storyboard.scenes.map(scene => ({ label: scene.label, prompt: scene.prompt })),
+          negative_prompt: negative,
+          width: Number(width),
+          height: Number(height),
+          frames: Number(frames),
+          seed: seed.trim() ? Number(seed) : null
+        })
+      });
+      setJob(data);
+      clearInterval(timer.current);
+      timer.current = setInterval(() => pollJob(data.job_id), 2500);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
   const statusClass = status?.online ? "good" : "bad";
   const ready = status?.online && status?.workflow_configured;
 
@@ -181,6 +232,24 @@ function App() {
                 <option value="stickman_comedy">Stickman comedy</option>
                 <option value="stickman_history">Stickman history explainer</option>
               </select>
+              <label>STORY TOPIC</label>
+              <input value={topic} onChange={e => setTopic(e.target.value)} placeholder="What is the story about?" />
+              <button className="secondary" disabled={plannerBusy || !topic.trim()} onClick={makeStoryboard}>
+                {plannerBusy ? <LoaderCircle className="spin" /> : <Clapperboard size={16} />}
+                Build five-scene storyboard
+              </button>
+              {storyboard && <div className="storyboard">
+                <div className="storyboard-title"><b>{storyboard.title}</b><small>{storyboard.scenes.length} SCENES · OFFLINE TEMPLATE</small></div>
+                {storyboard.scenes.map((scene, index) => <div className="story-scene" key={scene.id}>
+                  <div><b>{String(index + 1).padStart(2, "0")} · {scene.label}</b><small>{scene.seconds}s planned · {scene.narration || "Silent visual beat"}</small></div>
+                  <button type="button" onClick={() => setPrompt(scene.prompt)}>Use prompt</button>
+                </div>)}
+                <button className="primary" disabled={!ready || !!busy} onClick={generateStory}>
+                  {busy === "story" ? <LoaderCircle className="spin" /> : <Play size={17} />}
+                  Generate all storyboard scenes
+                </button>
+                {!ready && <p className="inline-warning"><AlertTriangle size={15} /> Connect ComfyUI and configure a workflow first.</p>}
+              </div>}
               <label>VIDEO PROMPT</label>
               <textarea rows="7" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe one scene, the character, action, location, lighting and camera movement…" />
               <label>NEGATIVE PROMPT</label>
@@ -204,8 +273,9 @@ function App() {
               {!job ? <div className="empty">Your generation result will appear here. No sample or placeholder video is shown.</div> :
                 <div className="job">
                   <div className="job-line"><b>{job.status.toUpperCase()}</b><span>Seed: {job.seed}</span></div>
-                  {job.status === "running" && <div className="progress loading"><i /></div>}
+                  {job.status === "running" && <div className="progress loading"><i style={{ width: (job.progress || 8) + "%" }} /></div>}
                   {job.status === "completed" && <div className="progress"><i style={{ width: "100%" }} /></div>}
+                  {job.scene_total && <small>Scenes completed: {job.scenes_completed || 0} / {job.scene_total}{job.current_scene ? " · " + job.current_scene : ""}</small>}
                   <small>Job ID: {job.job_id}</small>
                   {job.status === "completed" && job.video_url && <div className="video-result"><video controls src={API + job.video_url} /><a href={API + job.video_url} download><Download size={15} /> Save generated video</a></div>}
                   {job.status === "queued" && <p className="muted">Waiting for the local ComfyUI execution slot…</p>}
