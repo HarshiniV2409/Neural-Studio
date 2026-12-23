@@ -91,6 +91,11 @@ def public_job(job: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in job.items() if k not in {"prompt", "negative_prompt"}}
 
 
+def validate_job_id(job_id: str) -> None:
+    if len(job_id) != 12 or any(c not in "0123456789abcdef" for c in job_id):
+        raise HTTPException(status_code=400, detail="Invalid job ID.")
+
+
 @app.get("/api/health")
 async def health():
     return {"ok": True, "name": "Neural Studio", "version": app.version}
@@ -254,6 +259,7 @@ async def download_video(client: httpx.AsyncClient, job: dict[str, Any], ref: di
 
 @app.get("/api/jobs/{job_id}")
 async def get_job(job_id: str):
+    validate_job_id(job_id)
     job = JOBS.get(job_id)
     if job is None:
         file = OUT / job_id / "job.json"
@@ -265,8 +271,7 @@ async def get_job(job_id: str):
 
 @app.get("/api/jobs/{job_id}/video")
 async def get_video(job_id: str):
-    if len(job_id) != 12 or any(c not in "0123456789abcdef" for c in job_id):
-        raise HTTPException(status_code=400, detail="Invalid job ID.")
+    validate_job_id(job_id)
     files = [p for p in (OUT / job_id).glob("generated.*")
              if p.suffix.lower() in {".mp4", ".webm", ".mov", ".mkv"}]
     if not files:
