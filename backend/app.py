@@ -238,25 +238,6 @@ def calculate_scene_frames(seconds: float, fps: int) -> int:
     return max(9, min(1800, round(seconds * fps)))
 
 
-def update_job_progress(
-    job: dict[str, Any],
-    value: int,
-    *,
-    scene_index: int = 0,
-    scene_total: int = 1,
-    node: str | None = None,
-) -> None:
-    fraction = max(0.0, min(1.0, value / 100))
-    progress = round(((scene_index + fraction) / scene_total) * 95)
-    job.update(
-        status="running",
-        progress=max(int(job.get("progress", 0)), progress),
-        current_node=node,
-        updated_at=time.time(),
-    )
-    save_job(job)
-
-
 def comfy_websocket_url() -> str:
     parts = urlsplit(COMFY)
     scheme = "wss" if parts.scheme == "https" else "ws"
@@ -600,7 +581,10 @@ async def run_story_job(
                 for index, graph in enumerate(graphs):
                     job.update(
                         current_scene=job["scene_labels"][index],
-                        progress=round(index / len(graphs) * 90),
+                        progress=max(
+                            int(job.get("progress", 0)),
+                            round(index / len(graphs) * 90),
+                        ),
                         updated_at=time.time(),
                     )
                     save_job(job)
@@ -617,7 +601,10 @@ async def run_story_job(
                     scene_paths.append(path)
                     job.update(
                         scenes_completed=index + 1,
-                        progress=round((index + 1) / len(graphs) * 90),
+                        progress=max(
+                            int(job.get("progress", 0)),
+                            round((index + 1) / len(graphs) * 90),
+                        ),
                         current_node=None,
                         updated_at=time.time(),
                     )

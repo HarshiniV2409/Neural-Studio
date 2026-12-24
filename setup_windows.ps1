@@ -68,8 +68,13 @@ if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
   $Winget = Get-Command winget -ErrorAction SilentlyContinue
   if ($Winget) {
     Write-Host "FFmpeg is missing. Attempting installation through winget..." -ForegroundColor Yellow
-    winget install --id Gyan.FFmpeg --exact --accept-source-agreements --accept-package-agreements --silent
-    if ($LASTEXITCODE -ne 0) {
+    try {
+      winget install --id Gyan.FFmpeg --exact --accept-source-agreements --accept-package-agreements --silent
+      $InstallExitCode = $LASTEXITCODE
+    } catch {
+      $InstallExitCode = 1
+    }
+    if ($InstallExitCode -ne 0) {
       Write-Warning "FFmpeg could not be installed automatically. Multi-scene MP4 assembly will remain unavailable until FFmpeg is installed."
     } elseif (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
       Write-Warning "FFmpeg was installed but is not yet available in this terminal. Restart the terminal before using story assembly."
