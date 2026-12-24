@@ -10,11 +10,14 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
-# User data, model weights, local workflow exports and generated media
+# Local model weights, Hugging Face caches, workflows and generated media
 backend/data/
+backend/models/
+backend/engine/
 data/
 outputs/
 models/
+.cache/
 ComfyUI/
 engines/
 *.safetensors

@@ -73,9 +73,10 @@ def render_clip(
     *,
     prompt: str,
     output_path: Path,
+    negative_prompt: str = "low quality, flicker, distortion, text, watermark",
     width: int = 480,
     height: int = 720,
-    num_frames: int = 49,
+    num_frames: int = 48,
     steps: int = 30,
     guidance_scale: float = 6.0,
     seed: int | None = None,
@@ -85,8 +86,8 @@ def render_clip(
     """Generate a real clip directly with Diffusers. No ComfyUI server or workflow JSON."""
     if not prompt.strip():
         raise ValueError("A non-empty prompt is required.")
-    if num_frames < 9 or num_frames > 49 or (num_frames - 1) % 4 != 0:
-        raise ValueError("CogVideoX clip length must be 9..49 frames and follow the 4n+1 frame rule.")
+    if num_frames < 8 or num_frames > 48 or num_frames % 4 != 0:
+        raise ValueError("CogVideoX input frame count must be 8..48 and divisible by 4; the output contains one extra frame.")
     if width < 256 or height < 256 or width % 16 or height % 16:
         raise ValueError("Width and height must be at least 256 and divisible by 16.")
     if steps < 10 or steps > 50:
@@ -109,6 +110,7 @@ def render_clip(
 
         result = pipe(
             prompt=prompt,
+            negative_prompt=negative_prompt,
             height=height,
             width=width,
             num_frames=num_frames,

@@ -1,7 +1,7 @@
 from engine_manager import compatibility_report
 
 
-def hardware(ram=32, vram=12, free_disk=100, backend="CUDA", runtime=True):
+def hardware(ram=32, vram=12, free_disk=100, backend="CUDA", runtime=True, available=None):
     return {
         "os": "test",
         "python": "3.11",
@@ -10,7 +10,7 @@ def hardware(ram=32, vram=12, free_disk=100, backend="CUDA", runtime=True):
         "free_disk_gb": free_disk,
         "display_adapters": ["Test GPU"],
         "accelerator": {
-            "available": backend in {"CUDA", "ROCm"},
+            "available": (backend in {"CUDA", "ROCm"}) if available is None else available,
             "runtime_installed": runtime,
             "backend": backend,
             "name": "Test GPU",
@@ -42,7 +42,7 @@ def test_four_gb_gpu_and_eight_gb_ram_are_blocked(monkeypatch):
 def test_windows_directml_backend_is_not_accepted(monkeypatch):
     monkeypatch.setattr(
         "engine_manager.detect_hardware",
-        lambda: hardware(backend="DirectML", runtime=True),
+        lambda: hardware(backend="DirectML", runtime=True, available=True),
     )
     result = compatibility_report()
     assert result["compatible"] is False

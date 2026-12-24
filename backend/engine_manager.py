@@ -114,23 +114,35 @@ def _directory_size(path: Path) -> int:
     return total
 
 
-def _windows_display_adapters() -> list[str]:
+def _windows_display_adapters() -> list[dict[str, Any]]:
     if platform.system() != "Windows":
         return []
     try:
         result = subprocess.run(
             [
                 "powershell", "-NoProfile", "-Command",
-                "Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name",
+                "Get-CimInstance Win32_VideoController | Select-Object Name,AdapterRAM | ConvertTo-Json -Compress",
             ],
             capture_output=True,
             text=True,
             timeout=8,
             check=False,
         )
-        if result.returncode == 0:
-            return [line.strip() for line in result.stdout.splitlines() if line.strip()]
-    except (OSError, subprocess.SubprocessError):
+        if result.returncode == 0 and result.stdout.strip():
+            value = json.loads(result.stdout)
+            items = value if isinstance(value, list) else [value]
+            return [
+                {
+                    "name": str(item.get("Name", "Unknown display adapter")),
+                    "vram_gb": (
+                        round(float(item.get("AdapterRAM", 0)) / (1024 ** 3), 2)
+                        if item.get("AdapterRAM") else None
+                    ),
+                }
+                for item in items
+                if isinstance(item, dict)
+            ]
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
         pass
     return []
 
@@ -175,7 +187,8 @@ def detect_hardware() -> dict[str, Any]:
     disk_root.mkdir(parents=True, exist_ok=True)
     disk = shutil.disk_usage(disk_root)
     free_disk_gb = round(disk.free / (1024 ** 3), 2)
-    adapters = _windows_display_adapters()
+    adapter_details = _windows_display_adapters()
+    adapters = [item["name"] for item in adapter_details]
 
     accelerator: dict[str, Any] = {
         "available": False,
@@ -213,13 +226,24 @@ def detect_hardware() -> dict[str, Any]:
                 vram_gb=nvidia_device["vram_gb"],
                 reason="NVIDIA driver detected; PyTorch CUDA runtime is not installed yet.",
             )
-        elif adapters:
-            gpu_name = " | ".join(adapters)
+        elif adapter_details:
+            # WMI AdapterRAM can be reported as zero or capped by Windows, so this
+            # value is diagnostic only; PyTorch/nvidia-smi remains authoritative.
+            preferred = next(
+                (
+                    item for item in adapter_details
+                    if "nvidia" in item["name"].lower()
+                    or "radeon" in item["name"].lower()
+                    or "amd" in item["name"].lower()
+                ),
+                adapter_details[0],
+            )
             accelerator.update(
-                name=gpu_name,
+                name=preferred["name"],
+                vram_gb=preferred["vram_gb"],
                 reason=(
-                    "A display adapter was detected, but the first direct video engine requires "
-                    "a supported CUDA or Linux ROCm PyTorch runtime. Windows AMD DirectML is not enabled."
+                    "A display adapter was detected, but no supported CUDA or ROCm runtime is active. "
+                    "The first direct engine does not use Windows AMD DirectML."
                 ),
             )
 

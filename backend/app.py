@@ -39,7 +39,7 @@ PREVIEW_ONLY = os.getenv("NEURAL_STUDIO_PREVIEW_ONLY", "").lower() in {"1", "tru
 MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024
 MODEL_ID = "cogvideox-2b"
 MODEL_FPS = 8
-MAX_MODEL_FRAMES = 49
+MAX_MODEL_FRAMES = 48
 TERMINAL_STATES = {"completed", "failed", "interrupted"}
 JOBS: dict[str, dict[str, Any]] = {}
 TASKS: dict[str, asyncio.Task] = {}
@@ -75,7 +75,7 @@ class GenerateRequest(BaseModel):
     seed: int | None = Field(default=None, ge=0, le=2**63 - 1)
     width: int = Field(default=480, ge=256, le=1024)
     height: int = Field(default=720, ge=256, le=1024)
-    frames: int = Field(default=49, ge=9, le=49)
+    frames: int = Field(default=48, ge=8, le=48)
     steps: int = Field(default=30, ge=10, le=50)
 
 
@@ -220,8 +220,8 @@ def launch_job(job_id: str, coroutine: Any) -> None:
 
 def model_frame_count(seconds: float) -> int:
     requested = round(seconds * MODEL_FPS)
-    requested = max(9, min(MAX_MODEL_FRAMES, requested))
-    valid_counts = range(9, MAX_MODEL_FRAMES + 1, 4)
+    requested = max(8, min(MAX_MODEL_FRAMES, requested))
+    valid_counts = range(8, MAX_MODEL_FRAMES + 1, 4)
     return min(valid_counts, key=lambda value: abs(value - requested))
 
 
@@ -311,10 +311,10 @@ async def storyboard(body: StoryboardRequest) -> dict[str, Any]:
 async def generate(body: GenerateRequest) -> dict[str, Any]:
     require_generation_ready()
     validate_dimensions(body.width, body.height)
-    if (body.frames - 1) % 4 != 0:
+    if body.frames % 4 != 0:
         raise HTTPException(
             status_code=422,
-            detail="Frame count must follow CogVideoX's 4n+1 rule.",
+            detail="CogVideoX expects the input frame count to be divisible by 4; the output contains one additional frame.",
         )
 
     seed = body.seed if body.seed is not None else secrets.randbelow(2**31 - 1)
@@ -393,6 +393,7 @@ async def run_clip_job(job_id: str, body: GenerateRequest) -> None:
             result = await render_clip_async(
                 prompt=body.prompt,
                 output_path=output,
+                negative_prompt=body.negative_prompt,
                 width=body.width,
                 height=body.height,
                 num_frames=body.frames,
@@ -461,6 +462,7 @@ async def run_story_job(
                 await render_clip_async(
                     prompt=scene["prompt"],
                     output_path=output,
+                    negative_prompt=negative_prompt,
                     width=width,
                     height=height,
                     num_frames=model_frame_count(float(scene["seconds"])),
@@ -492,7 +494,8 @@ async def run_story_job(
                 video_url=f"/api/jobs/{job_id}/video",
                 video_filename=final_path.name,
                 generated_duration_seconds=round(
-                    sum(path.stat().st_size for path in scene_paths) / 1_000_000,
+                    sum(model_frame_count(float(scene["seconds"])) + 1 for scene in scenes)
+                    / MODEL_FPS,
                     2,
                 ),
                 current_scene=None,

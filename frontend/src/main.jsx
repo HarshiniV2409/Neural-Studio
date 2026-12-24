@@ -194,7 +194,7 @@ function App() {
           seed: seed.trim() ? Number(seed) : null,
           width: 480,
           height: 720,
-          frames: 49,
+          frames: 48,
           steps: Number(steps)
         })
       });
@@ -476,7 +476,15 @@ function App() {
                 </div>
               </div>
 
-              {blocked ? (
+              {previewOnly ? (
+                <div className="compatibility-blocked">
+                  <ShieldAlert size={18} />
+                  <div>
+                    <b>Browser preview mode</b>
+                    <p>Storyboard planning works here. Model installation and local video inference are disabled in Codespaces preview.</p>
+                  </div>
+                </div>
+              ) : blocked ? (
                 <div className="compatibility-blocked">
                   <ShieldAlert size={18} />
                   <div>

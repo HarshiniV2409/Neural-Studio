@@ -15,13 +15,13 @@ def test_job_ids_accept_only_uuid_hex_ids():
 
 @pytest.mark.parametrize(
     ("seconds", "expected"),
-    [(1.0, 9), (3.0, 25), (5.0, 41), (6.0, 49), (20.0, 49)],
+    [(1.0, 8), (3.0, 24), (5.0, 40), (6.0, 48), (20.0, 48)],
 )
-def test_model_frame_count_respects_4n_plus_1_and_model_limit(seconds, expected):
+def test_model_frame_count_respects_temporal_compression_and_model_limit(seconds, expected):
     frames = api.model_frame_count(seconds)
     assert frames == expected
-    assert 9 <= frames <= 49
-    assert (frames - 1) % 4 == 0
+    assert 8 <= frames <= 48
+    assert frames % 4 == 0
 
 
 def test_save_job_writes_valid_atomic_metadata(tmp_path, monkeypatch):
