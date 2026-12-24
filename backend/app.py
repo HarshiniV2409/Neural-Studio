@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from storyboard import build_storyboard
-from workflow_adapter import apply_bindings, find_video_reference, validate_workflow
+from workflow_adapter import apply_bindings, find_video_reference, infer_workflow_bindings, validate_workflow
 
 load_dotenv()
 ROOT = Path(__file__).resolve().parent
@@ -83,6 +83,10 @@ class Bindings(BaseModel):
 class WorkflowImport(BaseModel):
     workflow: dict[str, Any]
     bindings: Bindings
+
+
+class WorkflowInspectRequest(BaseModel):
+    workflow: dict[str, Any]
 
 
 class GenerateRequest(BaseModel):
@@ -400,6 +404,22 @@ async def health() -> dict[str, Any]:
 @app.get("/api/engine/status")
 async def engine_status() -> dict[str, Any]:
     return await engine_status_payload()
+
+
+@app.post("/api/engine/workflow/inspect")
+async def inspect_workflow(body: WorkflowInspectRequest) -> dict[str, Any]:
+    if not body.workflow or not all(
+        isinstance(node, dict) and "class_type" in node
+        for node in body.workflow.values()
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Expected a ComfyUI API-format workflow, not regular canvas JSON.",
+        )
+    encoded = json.dumps(body.workflow)
+    if len(encoded.encode("utf-8")) > MAX_WORKFLOW_BYTES:
+        raise HTTPException(status_code=413, detail="Workflow JSON exceeds the 15 MB limit.")
+    return infer_workflow_bindings(body.workflow)
 
 
 @app.post("/api/engine/workflow")

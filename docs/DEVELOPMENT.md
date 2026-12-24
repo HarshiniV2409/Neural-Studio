@@ -24,7 +24,7 @@ The current export has no audio stream. Voiceover synthesis and timed subtitle g
 
 Neural Studio probes the configured local ComfyUI server. A reachable server is reported separately from API access, so HTTP 401/403 is not mislabeled as a connection failure.
 
-A workflow is stored locally under the configured data directory. The backend submits API-format workflows, tracks execution using ComfyUI WebSocket events when available, falls back to polling history if the WebSocket is unavailable, retrieves the saved video, and marks a job complete only after the output file is downloaded.
+A workflow is stored locally under the configured data directory. The workflow inspector suggests mappings for positive/negative prompts, seed, dimensions and frame count. It only fills fields that are unambiguous. The backend submits API-format workflows, tracks execution using ComfyUI WebSocket events when available, falls back to polling history if the WebSocket is unavailable, retrieves the saved video, and marks a job complete only after the output file is downloaded.
 
 The UI exposes workflow upload and node mapping under an advanced section. This remains a developer setup step until an integrated model manager and maintained built-in workflow are completed.
 

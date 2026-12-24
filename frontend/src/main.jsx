@@ -172,6 +172,46 @@ function App() {
     }
   }
 
+  async function autoDetectWorkflow(fileOverride) {
+    const selectedFile = fileOverride || workflowFile;
+    if (!selectedFile) {
+      setError("Choose an API-format workflow JSON first.");
+      return;
+    }
+    setBusy("detect");
+    setError("");
+    setNotice("");
+    try {
+      const workflow = JSON.parse(await selectedFile.text());
+      const result = await api("/api/engine/workflow/inspect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workflow })
+      });
+      const suggestions = result.suggested_bindings || {};
+      setBindings(current => {
+        const next = { ...current };
+        for (const [key, value] of Object.entries(suggestions)) {
+          if (!next[key]?.node_id?.trim()) next[key] = value;
+        }
+        return next;
+      });
+      const detected = Object.keys(suggestions).length;
+      const unresolved = [
+        ...(result.ambiguous_fields || []),
+        ...(result.missing_fields || [])
+      ];
+      setNotice(
+        "Detected " + detected + " workflow inputs." +
+        (unresolved.length ? " Review unresolved fields: " + unresolved.join(", ") + "." : " All supported inputs were identified.")
+      );
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function saveWorkflow() {
     if (!workflowFile) {
       setError("Choose a ComfyUI API-format workflow JSON first.");
@@ -473,8 +513,16 @@ function App() {
                   <FileJson />
                   <b>{workflowFile?.name || "Choose API workflow JSON"}</b>
                   <span>ComfyUI → Save (API Format)</span>
-                  <input ref={fileInput} type="file" accept=".json,application/json" onChange={e => setWorkflowFile(e.target.files?.[0] || null)} hidden />
+                  <input ref={fileInput} type="file" accept=".json,application/json" onChange={e => {
+                    const selected = e.target.files?.[0] || null;
+                    setWorkflowFile(selected);
+                    if (selected) autoDetectWorkflow(selected);
+                  }} hidden />
                 </div>
+                <button className="secondary auto-detect" disabled={!workflowFile || !!busy || previewOnly} onClick={() => autoDetectWorkflow()}>
+                  {busy === "detect" ? <LoaderCircle className="spin" /> : <Sparkles size={16} />}
+                  Auto-detect workflow inputs
+                </button>
                 <div className="binding-grid">
                   <div className="binding-head">INPUT MAPPING <small>Enter exact node IDs and input names from that workflow.</small></div>
                   {[

@@ -10,7 +10,7 @@ Official references:
 - API examples (recommended WebSocket + history pattern): https://docs.comfy.org/development/comfyui-server/api-examples
 - Wan 2.2 workflow guide: https://docs.comfy.org/tutorials/video/wan/wan2_2
 
-The WebSocket is opened before submission to avoid missing early execution events. If the connection cannot be established or drops, the backend falls back to history polling. A job is completed only after it retrieves an actual video file.
+The WebSocket is opened before submission to avoid missing early execution events. If the connection cannot be established or drops, the backend falls back to history polling. A job is completed only after it retrieves an actual video file. The workflow inspector also suggests common input mappings for text prompts, seeds, dimensions and frame counts. It leaves ambiguous candidates untouched so the user can review them.
 
 ## Story timing
 

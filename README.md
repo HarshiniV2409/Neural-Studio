@@ -7,10 +7,11 @@ Neural Studio is a local-first AI video production workstation. It combines a Re
 - Three production styles: 3D cartoon story, stickman comedy and stickman history.
 - Five-scene storyboard planner with scene timing and a first-draft voiceover script.
 - Scene duration converted into frame-count inputs using the selected FPS.
-- Local ComfyUI workflow integration with WebSocket progress monitoring and HTTP-history fallback.
+- Local ComfyUI workflow integration with automatic input detection, WebSocket progress monitoring and HTTP-history fallback.
 - Sequential scene generation and FFmpeg MP4 assembly.
 - Persistent job history across browser refreshes and explicit recovery state after backend restarts.
 - Runtime status distinguishes an offline engine from a reachable server whose API is protected.
+- Workflow inspection auto-detects common prompt, seed, dimension and frame inputs, leaving ambiguous fields for review.
 - Windows launcher checks and starts both app servers, waits for readiness, and avoids opening duplicate instances.
 - GitHub Codespaces preview mode for the interface and storyboard planner.
 
