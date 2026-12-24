@@ -123,3 +123,63 @@ def test_engine_status_falls_back_to_queue_when_stats_is_protected(tmp_path, mon
     assert result["online"] is True
     assert result["api_accessible"] is True
     assert result["reachable_endpoints"] == ["/queue"]
+
+
+class FakeSocket:
+    def __init__(self, messages):
+        self.messages = iter(messages)
+        self.closed = False
+        self.timeout = None
+
+    def settimeout(self, value):
+        self.timeout = value
+
+    def recv(self):
+        return next(self.messages)
+
+    def close(self):
+        self.closed = True
+
+
+def test_comfy_websocket_url_uses_expected_local_route(monkeypatch):
+    monkeypatch.setattr(api, "COMFY", "http://127.0.0.1:8188")
+    assert api.comfy_websocket_url().startswith("ws://127.0.0.1:8188/ws?clientId=")
+
+
+def test_websocket_progress_is_filtered_by_prompt_id():
+    import json
+
+    socket = FakeSocket([
+        json.dumps({"type": "progress", "data": {"prompt_id": "other", "value": 1, "max": 2}}),
+        json.dumps({"type": "progress", "data": {"prompt_id": "target", "value": 3, "max": 4, "node": "9"}}),
+        json.dumps({"type": "executing", "data": {"prompt_id": "target", "node": None}}),
+    ])
+    updates = []
+
+    completed = api.wait_for_comfy_execution(
+        socket,
+        "target",
+        lambda value, node: updates.append((value, node)),
+    )
+
+    assert completed is True
+    assert updates == [(75, "9")]
+    assert socket.closed is True
+
+
+def test_websocket_execution_error_is_reported():
+    import json
+
+    socket = FakeSocket([
+        json.dumps({
+            "type": "execution_error",
+            "data": {
+                "prompt_id": "target",
+                "exception_message": "Missing video model weights",
+            },
+        })
+    ])
+
+    with pytest.raises(RuntimeError, match="Missing video model weights"):
+        api.wait_for_comfy_execution(socket, "target", lambda value, node: None)
+    assert socket.closed is True

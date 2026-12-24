@@ -695,10 +695,13 @@ async def submit_and_wait(
                     progress_callback,
                 )
                 socket = None  # wait_for_comfy_execution closes it.
-                if completed:
-                    reference = await fetch_video_from_history(client, prompt_id, wait_seconds=12)
-                    if reference:
-                        return reference
+                if not completed:
+                    raise TimeoutError(
+                        f"ComfyUI did not finish this workflow within {TIMEOUT} seconds."
+                    )
+                reference = await fetch_video_from_history(client, prompt_id, wait_seconds=12)
+                if reference:
+                    return reference
             except RuntimeError:
                 raise
             except Exception:
