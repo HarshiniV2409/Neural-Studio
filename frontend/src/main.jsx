@@ -462,7 +462,7 @@ function App() {
                 <div className="hardware-stat">
                   <span><Activity size={14} /> System RAM</span>
                   <b>{hardware.ram_gb != null ? hardware.ram_gb + " GB" : "Not detected"}</b>
-                  <small>Target: 16 GB</small>
+                  <small>Target: 32 GB</small>
                 </div>
                 <div className="hardware-stat">
                   <span><HardDrive size={14} /> Free storage</span>
