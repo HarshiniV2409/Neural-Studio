@@ -1,22 +1,39 @@
-# Development and phone preview
+# Development and operations
 
-## Phone-only preview with GitHub Codespaces
+## Windows one-click startup
 
-The .devcontainer setup creates a Python 3.11 + Node 20 workspace, installs the app dependencies, starts FastAPI and Vite, and forwards port 5173 to the browser. Open Code → Codespaces → Create codespace on main from the GitHub repository. After provisioning, open forwarded port 5173 if it does not open automatically.
+1. Clone the repository to `D:\Neural-Studio`.
+2. Double-click `run_windows.bat`.
+3. The launcher checks Python 3.11, Node.js and npm, installs only the app dependencies, creates `D:\NeuralStudioData`, checks FFmpeg, starts both servers if they are not already responding, waits for health checks, and opens the frontend.
 
-This mode sets NEURAL_STUDIO_PREVIEW_ONLY=1. The storyboard planner and interface are available. The video-generation button remains disabled and the API reports that video inference needs a compatible GPU computer.
+The setup does not download AI model weights or install ComfyUI. It will not overwrite an existing `backend\.env` file.
 
-Codespaces is remote development compute, not the user's own GPU. It is suitable for previewing the interface and backend, not for running this project's local video model.
+## Codespaces preview
 
-## Windows local run
+The .devcontainer installs Python 3.11 and Node 20, installs project dependencies, starts the backend and frontend, and forwards port 5173. The backend runs with `NEURAL_STUDIO_PREVIEW_ONLY=1`; storyboard planning works, but model execution endpoints are deliberately disabled because a standard Codespace is not a GPU video-inference host.
 
-Run run_windows.bat from the repository root. The script sets up app dependencies, attempts to install FFmpeg, starts FastAPI and Vite, and opens the browser. Local model weights are not automatically installed by the setup script.
+## Story pipeline
 
-## Video engine
+The storyboard planner returns five scene prompts, a timing allocation, a character/style guide, and a voiceover draft where applicable. A history storyboard uses a fact-check warning and must not be treated as verified research.
 
-The local Windows app can connect to a locally installed ComfyUI server until the integrated model manager and direct inference runtime are implemented. The current adapter accepts API-format workflows, submits jobs, polls history, downloads saved video files, and joins multi-scene clips with FFmpeg.
+When a story job is submitted, each scene carries its target duration. The backend converts seconds and FPS into a frame count and maps it to the workflow if a frame-count binding is configured. Model-specific frame constraints still apply. FFmpeg then normalizes the scene clips and concatenates their video streams.
+
+The current export has no audio stream. Voiceover synthesis and timed subtitle generation remain future work.
+
+## Local video runtime integration
+
+Neural Studio probes the configured local ComfyUI server. A reachable server is reported separately from API access, so HTTP 401/403 is not mislabeled as a connection failure.
+
+A workflow is stored locally under the configured data directory. The backend submits API-format workflows, tracks execution using ComfyUI WebSocket events when available, falls back to polling history if the WebSocket is unavailable, retrieves the saved video, and marks a job complete only after the output file is downloaded.
+
+The UI exposes workflow upload and node mapping under an advanced section. This remains a developer setup step until an integrated model manager and maintained built-in workflow are completed.
+
+## Job lifecycle
+
+Jobs are written atomically to the output folder and can be listed after a page refresh. If the backend restarts while a job is queued or running, the stored job is marked `interrupted`; the app does not pretend it resumed.
 
 ## Tests
 
-From backend: `.venv/bin/python -m pytest` in Codespaces or `.venv\Scripts\python.exe -m pytest` on Windows.
-From frontend: `npm run build`.
+Backend: `.venv\Scripts\python.exe -m pytest`
+
+Frontend: `npm run build`

@@ -1,31 +1,43 @@
 # Neural Studio
 
-Neural Studio is a local-first AI video production workstation. The repository currently contains a React studio, a FastAPI backend, an offline storyboard planner, and an integration layer for a local ComfyUI video runtime.
+Neural Studio is a local-first AI video production workstation. It combines a React story studio with a FastAPI orchestration layer for a local ComfyUI video runtime.
 
-## Open from a phone
+## Current features
 
-This repository includes a GitHub Codespaces configuration for a browser preview:
-1. Open the repository in GitHub while signed in.
-2. Open the green **Code** menu, choose **Codespaces**, then **Create codespace on main**.
-3. Wait for the environment setup to finish. The port 5173 preview opens automatically. If it does not, open the **Ports** tab and open port 5173.
+- Three production styles: 3D cartoon story, stickman comedy and stickman history.
+- Five-scene storyboard planner with scene timing and a first-draft voiceover script.
+- Scene duration converted into frame-count inputs using the selected FPS.
+- Local ComfyUI workflow integration with WebSocket progress monitoring and HTTP-history fallback.
+- Sequential scene generation and FFmpeg MP4 assembly.
+- Persistent job history across browser refreshes and explicit recovery state after backend restarts.
+- Runtime status distinguishes an offline engine from a reachable server whose API is protected.
+- Windows launcher checks and starts both app servers, waits for readiness, and avoids opening duplicate instances.
+- GitHub Codespaces preview mode for the interface and storyboard planner.
 
-The Codespaces configuration starts the frontend and backend automatically. It runs in **preview-only mode**: storyboards and the interface work, but video inference is deliberately disabled because a standard Codespace does not provide the local GPU required by the current video engine.
+## Important limitations
 
-## Windows local run
+This repository is **not yet a verified one-click text-to-video product**. A compatible video model, its required components, and a valid local video workflow must still be installed in ComfyUI. The app does not bundle model weights.
 
-Double-click `run_windows.bat` from a Windows machine. It prepares the app dependencies, starts the backend and frontend, and opens the studio. A compatible local video model/runtime is still needed for actual video generation.
+The previously reported PC profile (RX 6500M with 4 GB VRAM and 8 GB system RAM) is restrictive for current local video models. Do not download large checkpoints until the exact model and runtime are checked against the machine.
 
-## Current capabilities
+The current multi-scene export is video-only. Local voice synthesis, timed subtitles, reference-image conditioning, and verified character identity across shots are not implemented yet. The history storyboard is a structure template and requires factual verification before publishing.
 
-- Three visual story styles and offline five-scene storyboard templates.
-- ComfyUI local API integration, sequential scene generation and FFmpeg MP4 assembly.
-- Browser-based preview environment through Codespaces.
-- Model weights and generated videos are excluded from Git.
+## Run on Windows
 
-## Not yet complete
+Clone the repository to D: and double-click `run_windows.bat`. It prepares dependencies, checks FFmpeg, starts FastAPI and Vite, waits for both health checks, and opens the studio.
 
-The repository does not yet bundle or automatically install a verified video foundation model. The current PC profile reported for the project (RX 6500M 4 GB VRAM, 8 GB RAM) is below the reference requirement for several current local video models. Voiceover, subtitle synchronization, and proven character-reference consistency are also pending.
+Project data and exports are stored under `D:\NeuralStudioData`. The app does not download AI weights during setup.
+
+## Phone/browser preview
+
+Open the repository in GitHub, choose **Code → Codespaces → Create codespace on main**. The .devcontainer configuration starts the app and forwards port 5173. Preview mode supports the story planner and UI only; it deliberately disables local video inference.
+
+## Tests
+
+Backend: `cd backend && .venv\Scripts\python.exe -m pytest`
+
+Frontend: `cd frontend && npm run build`
 
 ## License
 
-Application code: MIT. ComfyUI, model weights, custom nodes, and third-party assets retain their own licenses.
+Application code: MIT. ComfyUI, model weights, custom nodes and third-party assets remain under their respective licenses.
