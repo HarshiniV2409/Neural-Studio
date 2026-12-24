@@ -1,23 +1,24 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Activity, AlertCircle, AlertTriangle, CheckCircle2, ChevronDown,
-  Clapperboard, Clock3, Download, FileJson, Film, HardDrive,
-  History, LoaderCircle, Play, RefreshCw, Settings2, Sparkles,
-  Upload, WandSparkles, XCircle
+  Activity, AlertTriangle, CheckCircle2, Clapperboard, Clock3,
+  Cpu, Download, Film, HardDrive, History, LoaderCircle, Play,
+  RefreshCw, Settings2, ShieldAlert, Sparkles, Video, WandSparkles,
+  XCircle
 } from "lucide-react";
 import "./style.css";
 
 const API = import.meta.env.VITE_API_URL || "";
+const MODEL_ID = "cogvideox-2b";
 const TERMINAL = new Set(["completed", "failed", "interrupted"]);
 
-const PRESETS = {
+const STYLES = {
   "3d_story": "High-quality stylized 3D cartoon animation, expressive rounded characters, colorful cinematic environment, soft global illumination, consistent character design, vertical mobile framing.",
   "stickman_comedy": "Clean 2D stick figure animation, bold readable silhouettes, simple expressive faces, smooth squash-and-stretch motion, uncluttered backgrounds, visual comedy timing.",
   "stickman_history": "Colorful 2D stick figure historical explainer, expressive simple characters, illustrated period-appropriate locations and props, clean outlines, educational animation aesthetic."
 };
 
-function errorMessage(detail, fallback) {
+function describeError(detail, fallback) {
   if (Array.isArray(detail)) {
     return detail.map(item => {
       const location = Array.isArray(item.loc) ? item.loc.join(" → ") : "Input";
@@ -25,57 +26,51 @@ function errorMessage(detail, fallback) {
     }).join(" | ");
   }
   if (typeof detail === "string") return detail;
-  if (detail && typeof detail === "object") return JSON.stringify(detail);
+  if (detail && typeof detail === "object") {
+    const reasons = detail.reasons || [];
+    return [detail.message, ...reasons].filter(Boolean).join(" ");
+  }
   return fallback;
 }
 
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 GB";
+  return (bytes / (1024 ** 3)).toFixed(1) + " GB";
+}
+
 function App() {
-  const [status, setStatus] = useState(null);
+  const [engine, setEngine] = useState(null);
   const [topic, setTopic] = useState("A farmer discovers a strange seed");
   const [style, setStyle] = useState("3d_story");
-  const [duration, setDuration] = useState(45);
-  const [fps, setFps] = useState(24);
+  const [duration, setDuration] = useState(30);
   const [storyboard, setStoryboard] = useState(null);
   const [plannerBusy, setPlannerBusy] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [negative, setNegative] = useState("low quality, flicker, distortion, text, watermark");
-  const [width, setWidth] = useState(480);
-  const [height, setHeight] = useState(832);
-  const [frames, setFrames] = useState(49);
   const [seed, setSeed] = useState("");
+  const [steps, setSteps] = useState(30);
   const [job, setJob] = useState(null);
   const [jobs, setJobs] = useState([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [workflowFile, setWorkflowFile] = useState(null);
-  const [bindings, setBindings] = useState({
-    prompt: { node_id: "", input_name: "text" },
-    negative_prompt: { node_id: "", input_name: "text" },
-    seed: { node_id: "", input_name: "seed" },
-    width: { node_id: "", input_name: "width" },
-    height: { node_id: "", input_name: "height" },
-    frames: { node_id: "", input_name: "length" }
-  });
-
-  const fileInput = useRef(null);
   const jobTimer = useRef(null);
-  const statusTimer = useRef(null);
+  const engineTimer = useRef(null);
 
   const api = useCallback(async (path, options = {}) => {
     const response = await fetch(API + path, options);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new Error(errorMessage(data.detail, "Request failed (" + response.status + ")"));
+      throw new Error(describeError(data.detail, "Request failed (" + response.status + ")"));
     }
     return data;
   }, []);
 
-  const refreshStatus = useCallback(async () => {
+  const refreshEngine = useCallback(async () => {
     try {
-      const data = await api("/api/engine/status");
-      setStatus(data);
-      return data;
+      const value = await api("/api/engine/status");
+      setEngine(value);
+      return value;
     } catch (e) {
       setError(e.message);
       return null;
@@ -84,9 +79,9 @@ function App() {
 
   const refreshJobs = useCallback(async () => {
     try {
-      const data = await api("/api/jobs?limit=12");
-      setJobs(data.jobs || []);
-      return data.jobs || [];
+      const value = await api("/api/jobs?limit=12");
+      setJobs(value.jobs || []);
+      return value.jobs || [];
     } catch (e) {
       setError(e.message);
       return [];
@@ -100,71 +95,63 @@ function App() {
     }
   }, []);
 
-  const pollJob = useCallback(async (jobId) => {
+  const pollJob = useCallback(async id => {
     try {
-      const data = await api("/api/jobs/" + jobId);
-      setJob(data);
-      if (TERMINAL.has(data.status)) {
+      const value = await api("/api/jobs/" + id);
+      setJob(value);
+      if (TERMINAL.has(value.status)) {
         stopJobPolling();
         await refreshJobs();
-        if (data.status === "failed") setError(data.error || "Generation failed.");
-        if (data.status === "interrupted") setNotice("This job stopped because the backend restarted. Submit it again.");
+        if (value.status === "failed") setError(value.error || "Video generation failed.");
       }
     } catch (e) {
       setError(e.message);
     }
   }, [api, refreshJobs, stopJobPolling]);
 
-  const startJobPolling = useCallback((jobId) => {
+  const startJobPolling = useCallback(id => {
     stopJobPolling();
-    pollJob(jobId);
-    jobTimer.current = setInterval(() => pollJob(jobId), 2500);
+    pollJob(id);
+    jobTimer.current = setInterval(() => pollJob(id), 2500);
   }, [pollJob, stopJobPolling]);
 
   useEffect(() => {
-    let active = true;
+    let alive = true;
     async function initialise() {
-      const [engine, recentJobs] = await Promise.all([refreshStatus(), refreshJobs()]);
-      if (!active) return;
-      const ongoing = recentJobs.find(item => !TERMINAL.has(item.status));
-      if (ongoing) {
-        setJob(ongoing);
-        startJobPolling(ongoing.job_id);
-      } else if (recentJobs.length) {
-        setJob(recentJobs[0]);
+      const [status, recent] = await Promise.all([refreshEngine(), refreshJobs()]);
+      if (!alive) return;
+      const running = recent.find(item => !TERMINAL.has(item.status));
+      if (running) {
+        setJob(running);
+        startJobPolling(running.job_id);
+      } else if (recent.length) {
+        setJob(recent[0]);
       }
-      if (engine?.preview_only) {
-        setNotice("Preview mode is ready. Video generation needs a compatible local GPU host.");
+      if (status?.preview_only) {
+        setNotice("Browser preview is ready. Video model execution is disabled in this cloud workspace.");
       }
     }
     initialise();
-    statusTimer.current = setInterval(refreshStatus, 15000);
+    engineTimer.current = setInterval(refreshEngine, 10000);
     return () => {
-      active = false;
+      alive = false;
       stopJobPolling();
-      if (statusTimer.current) clearInterval(statusTimer.current);
+      if (engineTimer.current) clearInterval(engineTimer.current);
     };
-  }, [refreshStatus, refreshJobs, startJobPolling, stopJobPolling]);
+  }, [refreshEngine, refreshJobs, startJobPolling, stopJobPolling]);
 
-  function updateBinding(key, field, value) {
-    setBindings(current => ({
-      ...current,
-      [key]: { ...current[key], [field]: value }
-    }));
-  }
-
-  async function makeStoryboard() {
+  async function buildStoryboard() {
     setPlannerBusy(true);
     setError("");
     setNotice("");
     try {
-      const board = await api("/api/storyboard", {
+      const result = await api("/api/storyboard", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ topic, style, duration: Number(duration) })
       });
-      setStoryboard(board);
-      setNotice(board.notice);
+      setStoryboard(result);
+      setNotice(result.notice);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -172,39 +159,16 @@ function App() {
     }
   }
 
-  async function autoDetectWorkflow(fileOverride) {
-    const selectedFile = fileOverride || workflowFile;
-    if (!selectedFile) {
-      setError("Choose an API-format workflow JSON first.");
-      return;
-    }
-    setBusy("detect");
+  async function setupEngine() {
+    setBusy("setup");
     setError("");
     setNotice("");
     try {
-      const workflow = JSON.parse(await selectedFile.text());
-      const result = await api("/api/engine/workflow/inspect", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workflow })
-      });
-      const suggestions = result.suggested_bindings || {};
-      setBindings(current => {
-        const next = { ...current };
-        for (const [key, value] of Object.entries(suggestions)) {
-          if (!next[key]?.node_id?.trim()) next[key] = value;
-        }
-        return next;
-      });
-      const detected = Object.keys(suggestions).length;
-      const unresolved = [
-        ...(result.ambiguous_fields || []),
-        ...(result.missing_fields || [])
-      ];
-      setNotice(
-        "Detected " + detected + " workflow inputs." +
-        (unresolved.length ? " Review unresolved fields: " + unresolved.join(", ") + "." : " All supported inputs were identified.")
-      );
+      const result = await api("/api/engine/setup", { method: "POST" });
+      setNotice(result.message);
+      await refreshEngine();
+      if (engineTimer.current) clearInterval(engineTimer.current);
+      engineTimer.current = setInterval(refreshEngine, 4000);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -212,57 +176,31 @@ function App() {
     }
   }
 
-  async function saveWorkflow() {
-    if (!workflowFile) {
-      setError("Choose a ComfyUI API-format workflow JSON first.");
-      return;
-    }
-    setBusy("workflow");
-    setError("");
-    setNotice("");
-    try {
-      const workflow = JSON.parse(await workflowFile.text());
-      const compact = Object.fromEntries(
-        Object.entries(bindings).filter(([key, value]) => key === "prompt" || value.node_id.trim())
-      );
-      const result = await api("/api/engine/workflow", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workflow, bindings: compact })
-      });
-      setNotice(result.message || "Workflow saved.");
-      await refreshStatus();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function generateClip() {
+  async function generateSingle() {
     if (!prompt.trim()) {
-      setError("Write a video prompt first.");
+      setError("Write a scene prompt first.");
       return;
     }
     setBusy("clip");
     setError("");
     setNotice("");
     try {
-      const data = await api("/api/generate", {
+      const result = await api("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          prompt: PRESETS[style] + " " + prompt.trim(),
+          prompt: STYLES[style] + " " + prompt.trim(),
           negative_prompt: negative,
-          width: Number(width),
-          height: Number(height),
-          frames: Number(frames),
-          seed: seed.trim() ? Number(seed) : null
+          seed: seed.trim() ? Number(seed) : null,
+          width: 480,
+          height: 720,
+          frames: 49,
+          steps: Number(steps)
         })
       });
-      setJob(data);
+      setJob(result);
       setBusy("");
-      startJobPolling(data.job_id);
+      startJobPolling(result.job_id);
       await refreshJobs();
     } catch (e) {
       setError(e.message);
@@ -276,7 +214,7 @@ function App() {
     setError("");
     setNotice("");
     try {
-      const data = await api("/api/generate-story", {
+      const result = await api("/api/generate-story", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -286,15 +224,15 @@ function App() {
             seconds: scene.seconds
           })),
           negative_prompt: negative,
-          width: Number(width),
-          height: Number(height),
-          fps: Number(fps),
-          seed: seed.trim() ? Number(seed) : null
+          seed: seed.trim() ? Number(seed) : null,
+          width: 480,
+          height: 720,
+          steps: Number(steps)
         })
       });
-      setJob(data);
+      setJob(result);
       setBusy("");
-      startJobPolling(data.job_id);
+      startJobPolling(result.job_id);
       await refreshJobs();
     } catch (e) {
       setError(e.message);
@@ -302,36 +240,44 @@ function App() {
     }
   }
 
-  function openPreviousJob(selected) {
-    setJob(selected);
-    if (!TERMINAL.has(selected.status)) {
-      startJobPolling(selected.job_id);
-    } else {
-      stopJobPolling();
-    }
+  function openJob(item) {
+    setJob(item);
+    if (!TERMINAL.has(item.status)) startJobPolling(item.job_id);
+    else stopJobPolling();
   }
 
-  const previewOnly = Boolean(status?.preview_only);
-  const engineReady = Boolean(status?.ready_for_submission);
-  const statusLabel = previewOnly
+  const previewOnly = Boolean(engine?.preview_only);
+  const ready = Boolean(engine?.ready_for_generation);
+  const compatibility = engine?.compatibility || {};
+  const hardware = compatibility.hardware || {};
+  const accelerator = hardware.accelerator || {};
+  const model = engine?.model || {};
+  const setup = engine?.setup || {};
+  const setupInProgress = ["preparing_runtime", "installing_runtime", "downloading", "verifying"].includes(setup.status || model.status);
+  const blocked = !compatibility.compatible;
+  const engineLabel = previewOnly
     ? "BROWSER PREVIEW"
-    : status?.online
-      ? status?.api_accessible ? "ENGINE ONLINE" : "ENGINE RESTRICTED"
-      : "ENGINE OFFLINE";
+    : ready
+      ? "VIDEO ENGINE READY"
+      : blocked
+        ? "HARDWARE CHECK REQUIRED"
+        : setupInProgress
+          ? "SETTING UP VIDEO ENGINE"
+          : "VIDEO ENGINE NOT INSTALLED";
 
   return (
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark"><WandSparkles /></div>
-          <div>NEURAL<span>STUDIO</span><small>LOCAL VIDEO WORKSPACE</small></div>
+          <div>NEURAL<span>STUDIO</span><small>AI VIDEO WORKSPACE</small></div>
         </div>
         <div className="side-label">WORKSPACE</div>
         <div className="side-item active"><Clapperboard /> Video studio</div>
         <div className="side-bottom">
           <HardDrive />
-          <div>{previewOnly ? "Cloud preview workspace" : "Local workspace"}
-            <small>{previewOnly ? "Video inference is disabled here" : "Models and exports stay local"}</small>
+          <div>{previewOnly ? "Browser preview" : "Local generation"}
+            <small>{previewOnly ? "Storyboard mode only" : "Open-weight model runtime"}</small>
           </div>
         </div>
       </aside>
@@ -339,22 +285,20 @@ function App() {
       <main className="main">
         <header className="topbar">
           <div>
-            <div className="eyebrow">STORY PLANNER · LOCAL VIDEO ENGINE</div>
+            <div className="eyebrow">STORY PLANNER · DIRECT AI INFERENCE</div>
             <h1>Make your next <em>story.</em></h1>
-            <p>{previewOnly
-              ? "Explore storyboards in browser preview. Video generation needs a GPU host."
-              : "Plan a sequence, render the scenes, and assemble a finished video."}</p>
+            <p>One studio for story planning, model setup and video rendering.</p>
           </div>
-          <button className="icon-button" onClick={refreshStatus} title="Refresh engine status">
+          <button className="icon-button" onClick={refreshEngine} title="Refresh engine status">
             <RefreshCw size={17} />
           </button>
         </header>
 
         <div className="status-strip">
-          <span className={"status-dot " + (status?.online && status?.api_accessible ? "good" : "bad")} />
-          <b>{statusLabel}</b>
-          <span>{status?.message || "Checking the video engine…"}</span>
-          <small>{previewOnly ? "Codespaces" : status?.server || "127.0.0.1:8188"}</small>
+          <span className={"status-dot " + (ready ? "good" : "bad")} />
+          <b>{engineLabel}</b>
+          <span>{engine?.message || "Checking Neural Studio engine…"}</span>
+          <small>{previewOnly ? "Codespaces" : "Direct local engine"}</small>
         </div>
 
         <div className="columns">
@@ -362,7 +306,7 @@ function App() {
             <div className="panel">
               <div className="panel-heading">
                 <div><span className="step">01 / VIDEO BRIEF</span><h2>Build your story</h2></div>
-                <WandSparkles />
+                <Sparkles />
               </div>
 
               <label>VISUAL FORMAT</label>
@@ -377,26 +321,25 @@ function App() {
 
               <div className="row-fields story-settings">
                 <div>
-                  <label>TARGET LENGTH</label>
+                  <label>VIDEO LENGTH</label>
                   <select value={duration} onChange={e => setDuration(Number(e.target.value))}>
+                    <option value={15}>15 seconds</option>
+                    <option value={20}>20 seconds</option>
+                    <option value={25}>25 seconds</option>
                     <option value={30}>30 seconds</option>
-                    <option value={45}>45 seconds</option>
-                    <option value={60}>60 seconds</option>
-                    <option value={90}>90 seconds</option>
-                    <option value={120}>2 minutes</option>
                   </select>
                 </div>
                 <div>
-                  <label>FRAME RATE</label>
-                  <select value={fps} onChange={e => setFps(Number(e.target.value))}>
-                    <option value={24}>24 FPS</option>
-                    <option value={25}>25 FPS</option>
-                    <option value={30}>30 FPS</option>
+                  <label>QUALITY STEPS</label>
+                  <select value={steps} onChange={e => setSteps(Number(e.target.value))}>
+                    <option value={20}>Fast · 20</option>
+                    <option value={30}>Balanced · 30</option>
+                    <option value={40}>Detailed · 40</option>
                   </select>
                 </div>
               </div>
 
-              <button className="secondary" disabled={plannerBusy || !topic.trim()} onClick={makeStoryboard}>
+              <button className="secondary" disabled={plannerBusy || !topic.trim()} onClick={buildStoryboard}>
                 {plannerBusy ? <LoaderCircle className="spin" /> : <Clapperboard size={16} />}
                 Build five-scene storyboard
               </button>
@@ -423,33 +366,30 @@ function App() {
                     </details>
                   )}
                   <p className="note">{storyboard.notice}</p>
-                  <button className="primary" disabled={!engineReady || !!busy} onClick={generateStory}>
+                  <button className="primary" disabled={!ready || !!busy} onClick={generateStory}>
                     {busy === "story" ? <LoaderCircle className="spin" /> : <Play size={17} />}
                     Generate complete story
                   </button>
-                  {!engineReady && (
+                  {!ready && (
                     <p className="inline-warning">
                       <AlertTriangle size={15} />
                       {previewOnly
-                        ? "Preview mode cannot run video models."
-                        : "Start the local engine and configure a valid video workflow."}
+                        ? "Video generation is disabled in browser preview."
+                        : blocked
+                          ? "This computer does not meet the model's hardware requirements."
+                          : "Set up the Neural Studio video engine first."}
                     </p>
                   )}
                 </div>
               )}
 
               <label>SINGLE-SCENE PROMPT</label>
-              <textarea rows="6" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe one shot, character action, location, lighting and camera movement…" />
+              <textarea rows="6" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe the action, character, location, lighting and camera movement…" />
               <label>NEGATIVE PROMPT</label>
               <textarea rows="2" value={negative} onChange={e => setNegative(e.target.value)} />
-              <div className="row-fields">
-                <div><label>WIDTH</label><input type="number" min="256" max="1920" value={width} onChange={e => setWidth(e.target.value)} /></div>
-                <div><label>HEIGHT</label><input type="number" min="256" max="1920" value={height} onChange={e => setHeight(e.target.value)} /></div>
-                <div><label>FRAMES</label><input type="number" min="9" max="241" value={frames} onChange={e => setFrames(e.target.value)} /></div>
-              </div>
-              <label>SEED <span className="muted">(blank = random)</span></label>
+              <label>RANDOM SEED <span className="muted">(blank = random)</span></label>
               <input value={seed} onChange={e => setSeed(e.target.value)} placeholder="Random" inputMode="numeric" />
-              <button className="primary" disabled={!engineReady || !!busy} onClick={generateClip}>
+              <button className="primary" disabled={!ready || !!busy} onClick={generateSingle}>
                 {busy === "clip" ? <LoaderCircle className="spin" /> : <Play size={17} />}
                 Generate one scene
               </button>
@@ -461,7 +401,7 @@ function App() {
                 <Film />
               </div>
               {!job ? (
-                <div className="empty">Your generated video and job status will appear here.</div>
+                <div className="empty">Your video preview, progress and export link will appear here.</div>
               ) : (
                 <div className="job">
                   <div className="job-line">
@@ -469,116 +409,107 @@ function App() {
                     <span>Seed: {job.seed ?? "Random"}</span>
                   </div>
                   <div className={"progress " + (job.status === "running" || job.status === "queued" ? "loading" : "")}>
-                    <i style={{ width: (job.progress || (job.status === "running" ? 4 : 0)) + "%" }} />
+                    <i style={{ width: (job.progress || (job.status === "running" ? 3 : 0)) + "%" }} />
                   </div>
                   {job.scene_total && (
                     <small>Scenes: {job.scenes_completed || 0} / {job.scene_total}
                       {job.current_scene ? " · " + job.current_scene : ""}
                     </small>
                   )}
-                  {job.current_node && <small>Current engine node: {job.current_node}</small>}
+                  {job.current_step && <small>Diffusion steps: {job.current_step} / {job.total_steps}</small>}
                   <small>Job ID: {job.job_id}</small>
-                  {job.target_duration_seconds && <small>Target duration: {job.target_duration_seconds}s at {job.fps} FPS</small>}
+                  <small>Model: {job.model_id || MODEL_ID}</small>
+                  {job.generated_duration_seconds && <small>Generated duration: {job.generated_duration_seconds}s</small>}
                   {job.status === "completed" && job.video_url && (
                     <div className="video-result">
                       <video controls playsInline preload="metadata" src={API + job.video_url} />
                       <a href={API + job.video_url} download><Download size={15} /> Save generated video</a>
-                      {job.audio_included === false && <p className="muted">Video-only export. Voiceover and subtitles are not included yet.</p>}
+                      <p className="muted">Model output is currently video-only. Voiceover and subtitles are not included yet.</p>
                     </div>
                   )}
-                  {job.status === "queued" && <p className="muted">Waiting for the local execution slot…</p>}
-                  {job.status === "running" && <p className="muted">The engine is processing this job. Progress updates are received from the local runtime where supported.</p>}
-                  {job.status === "interrupted" && <p className="inline-warning">The backend restarted before this job finished. Submit it again.</p>}
-                  {job.status === "failed" && <p className="job-error">{job.error || "The local runtime reported a failure."}</p>}
+                  {job.status === "queued" && <p className="muted">Waiting for the local model runtime…</p>}
+                  {job.status === "running" && <p className="muted">CogVideoX is generating frames. Progress is reported from the model's diffusion steps.</p>}
+                  {job.status === "interrupted" && <p className="inline-warning">The server restarted before this job finished. Submit it again.</p>}
+                  {job.status === "failed" && <p className="job-error">{job.error || "The model runtime reported a failure."}</p>}
                 </div>
               )}
             </div>
           </section>
 
           <section className="column">
-            <details className="panel advanced-config">
-              <summary className="advanced-summary">
-                <div className="panel-heading">
-                  <div><span className="step">03 / ENGINE SETUP</span><h2>Advanced local connection</h2></div>
-                  <Settings2 />
-                </div>
-                <span className="muted">Open only when configuring the local ComfyUI bridge.</span>
-                <ChevronDown className="advanced-chevron" size={16} />
-              </summary>
-              <div className="advanced-body">
-                <p className="description">
-                  Run ComfyUI on this computer at <code>http://127.0.0.1:8188</code>, then export a working text-to-video workflow using <b>Save (API Format)</b>.
-                </p>
-                <div className="dropzone" onClick={() => fileInput.current?.click()}>
-                  <FileJson />
-                  <b>{workflowFile?.name || "Choose API workflow JSON"}</b>
-                  <span>ComfyUI → Save (API Format)</span>
-                  <input ref={fileInput} type="file" accept=".json,application/json" onChange={e => {
-                    const selected = e.target.files?.[0] || null;
-                    setWorkflowFile(selected);
-                    if (selected) autoDetectWorkflow(selected);
-                  }} hidden />
-                </div>
-                <button className="secondary auto-detect" disabled={!workflowFile || !!busy || previewOnly} onClick={() => autoDetectWorkflow()}>
-                  {busy === "detect" ? <LoaderCircle className="spin" /> : <Sparkles size={16} />}
-                  Auto-detect workflow inputs
-                </button>
-                <div className="binding-grid">
-                  <div className="binding-head">INPUT MAPPING <small>Enter exact node IDs and input names from that workflow.</small></div>
-                  {[
-                    ["prompt", "Positive prompt", true],
-                    ["negative_prompt", "Negative prompt", false],
-                    ["seed", "Seed", false],
-                    ["width", "Width", false],
-                    ["height", "Height", false],
-                    ["frames", "Frame count", false]
-                  ].map(([key, label, required]) => (
-                    <div className="binding-row" key={key}>
-                      <span>{label}{required ? " *" : ""}</span>
-                      <input placeholder="Node ID" value={bindings[key].node_id} onChange={e => updateBinding(key, "node_id", e.target.value)} />
-                      <input placeholder="Input name" value={bindings[key].input_name} onChange={e => updateBinding(key, "input_name", e.target.value)} />
-                    </div>
-                  ))}
-                </div>
-                <button className="secondary" disabled={!workflowFile || !!busy || previewOnly} onClick={saveWorkflow}>
-                  {busy === "workflow" ? <LoaderCircle className="spin" /> : <Upload size={16} />}
-                  Save workflow mapping
-                </button>
-                <div className="note">The workflow must save a real video file. Neural Studio will not mark a job complete for image-only output.</div>
-              </div>
-            </details>
-
-            <div className="panel hardware">
+            <div className="panel engine-panel">
               <div className="panel-heading">
-                <div><span className="step">04 / MACHINE CHECK</span><h2>Runtime readiness</h2></div>
-                <Activity />
+                <div><span className="step">03 / NEURAL STUDIO ENGINE</span><h2>Model and runtime</h2></div>
+                <Cpu />
               </div>
-              <div className="hardware-row">
-                <span>{previewOnly ? "Execution mode" : "ComfyUI server"}</span>
-                <b className={previewOnly ? "" : status?.online ? "text-good" : "text-bad"}>
-                  {previewOnly ? "Browser preview" : status?.online ? "Reachable" : "Not reachable"}
-                </b>
+              <div className="model-card">
+                <div className="model-symbol"><Video /></div>
+                <div className="model-copy">
+                  <b>{model.model?.name || "CogVideoX 2B"}</b>
+                  <small>Open weights · Apache-2.0 · Text-to-video</small>
+                </div>
+                <span className={"model-state " + (model.installed ? "installed" : setupInProgress ? "working" : "missing")}>
+                  {model.installed ? "INSTALLED" : setupInProgress ? "SETTING UP" : "NOT INSTALLED"}
+                </span>
               </div>
-              <div className="hardware-row">
-                <span>API access</span>
-                <b className={status?.api_accessible ? "text-good" : "text-bad"}>
-                  {previewOnly ? "Disabled in preview" : status?.api_accessible ? "Available" : status?.online ? "Protected" : "Unavailable"}
-                </b>
+
+              <div className="hardware-grid">
+                <div className="hardware-stat">
+                  <span><Cpu size={14} /> GPU VRAM</span>
+                  <b>{accelerator.vram_gb != null ? accelerator.vram_gb + " GB" : "Not detected"}</b>
+                  <small>Target: 8 GB</small>
+                </div>
+                <div className="hardware-stat">
+                  <span><Activity size={14} /> System RAM</span>
+                  <b>{hardware.ram_gb != null ? hardware.ram_gb + " GB" : "Not detected"}</b>
+                  <small>Target: 16 GB</small>
+                </div>
+                <div className="hardware-stat">
+                  <span><HardDrive size={14} /> Free storage</span>
+                  <b>{hardware.free_disk_gb != null ? hardware.free_disk_gb + " GB" : "Not detected"}</b>
+                  <small>Target: 25 GB</small>
+                </div>
+                <div className="hardware-stat">
+                  <span><Settings2 size={14} /> Runtime</span>
+                  <b>{accelerator.backend || "Not installed"}</b>
+                  <small>{accelerator.runtime_installed ? "Ready" : "Needs setup"}</small>
+                </div>
               </div>
-              <div className="hardware-row">
-                <span>Workflow</span>
-                <b>{status?.workflow_configured ? "Configured" : "Not configured"}</b>
-              </div>
-              <div className="hardware-row">
-                <span>Execution device</span>
-                <b>{status?.devices?.map(device => device.name || device.type || "Device").join(", ") || "Not reported"}</b>
-              </div>
-              <p className="note">Server reachability is not proof that a model fits the GPU. Model compatibility must be checked before downloading weights.</p>
+
+              {blocked ? (
+                <div className="compatibility-blocked">
+                  <ShieldAlert size={18} />
+                  <div>
+                    <b>Model setup blocked by hardware check</b>
+                    {(compatibility.reasons || []).map((reason, index) => <p key={index}>{reason}</p>)}
+                  </div>
+                </div>
+              ) : ready ? (
+                <div className="compatibility-ready"><CheckCircle2 size={17} /> Video engine is ready for generation.</div>
+              ) : (
+                <div className="setup-progress">
+                  <div className="job-line"><b>{setup.status || model.status || "NOT INSTALLED"}</b><span>{model.progress || setup.progress || 0}%</span></div>
+                  <div className="progress"><i style={{ width: (model.progress || setup.progress || 0) + "%" }} /></div>
+                  <p>{setup.message || model.message || "Install the direct model runtime and its open weights."}</p>
+                  {setup.error && <p className="job-error">{setup.error}</p>}
+                </div>
+              )}
+
+              <button className="primary" disabled={previewOnly || blocked || ready || setupInProgress || busy === "setup"} onClick={setupEngine}>
+                {busy === "setup" || setupInProgress ? <LoaderCircle className="spin" /> : <Download size={16} />}
+                {setupInProgress ? "Setting up engine…" : model.installed && !ready ? "Finish runtime setup" : "Install Neural Studio engine"}
+              </button>
+              <p className="note">
+                One setup action installs the compatible runtime and downloads approximately 13.8 GB of model files. Neural Studio does not use ComfyUI or exported workflow JSON in this engine.
+              </p>
+              <a className="model-link" href={model.model?.model_card || "https://huggingface.co/zai-org/CogVideoX-2b"} target="_blank" rel="noreferrer">
+                View model card and license
+              </a>
             </div>
 
             <div className="panel history-panel">
               <div className="panel-heading">
-                <div><span className="step">05 / RECENT JOBS</span><h2>Generation history</h2></div>
+                <div><span className="step">04 / RECENT JOBS</span><h2>Generation history</h2></div>
                 <History />
               </div>
               {jobs.length === 0 ? (
@@ -589,7 +520,7 @@ function App() {
                     <button
                       className={"history-item " + (job?.job_id === item.job_id ? "selected" : "")}
                       key={item.job_id}
-                      onClick={() => openPreviousJob(item)}
+                      onClick={() => openJob(item)}
                     >
                       <span className="history-icon">
                         {item.status === "completed" ? <CheckCircle2 /> : item.status === "failed" || item.status === "interrupted" ? <XCircle /> : <Clock3 />}
@@ -607,9 +538,9 @@ function App() {
           </section>
         </div>
 
-        {notice && <div className="toast success"><CheckCircle2 />{notice}<button onClick={() => setNotice("")} aria-label="Dismiss notice"><XCircle size={15} /></button></div>}
-        {error && <div className="toast error"><AlertCircle />{error}<button onClick={() => setError("")}>Dismiss</button></div>}
-        <footer>NEURAL STUDIO <span>LOCAL FILES · OPEN-WEIGHT MODELS · HONEST JOB STATUS</span></footer>
+        {notice && <div className="toast success"><CheckCircle2 />{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><XCircle size={15} /></button></div>}
+        {error && <div className="toast error"><AlertTriangle />{error}<button onClick={() => setError("")}>Dismiss</button></div>}
+        <footer>NEURAL STUDIO <span>DIRECT DIFFUSERS · OPEN WEIGHTS · LOCAL OUTPUTS</span></footer>
       </main>
     </div>
   );

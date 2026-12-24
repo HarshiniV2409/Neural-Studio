@@ -1,23 +1,27 @@
 import json
 
 import pytest
+from fastapi import HTTPException
 
 import app as api
 
 
-def test_job_ids_accept_current_and_legacy_ids():
+def test_job_ids_accept_only_uuid_hex_ids():
     assert api.is_valid_job_id("a" * 32)
-    assert api.is_valid_job_id("a" * 12)
+    assert not api.is_valid_job_id("a" * 12)
     assert not api.is_valid_job_id("../outputs")
     assert not api.is_valid_job_id("G" * 32)
 
 
 @pytest.mark.parametrize(
-    ("seconds", "fps", "expected"),
-    [(9, 24, 216), (5.5, 24, 132), (1, 12, 12), (120, 60, 1800)],
+    ("seconds", "expected"),
+    [(1.0, 9), (3.0, 25), (5.0, 41), (6.0, 49), (20.0, 49)],
 )
-def test_scene_duration_is_converted_to_frame_count(seconds, fps, expected):
-    assert api.calculate_scene_frames(seconds, fps) == expected
+def test_model_frame_count_respects_4n_plus_1_and_model_limit(seconds, expected):
+    frames = api.model_frame_count(seconds)
+    assert frames == expected
+    assert 9 <= frames <= 49
+    assert (frames - 1) % 4 == 0
 
 
 def test_save_job_writes_valid_atomic_metadata(tmp_path, monkeypatch):
@@ -61,125 +65,14 @@ def test_restore_jobs_keeps_completed_work(tmp_path, monkeypatch):
     assert api.JOBS[job_id] == expected
 
 
-class FakeResponse:
-    def __init__(self, status_code, payload=None):
-        self.status_code = status_code
-        self.payload = payload or {}
-
-    def json(self):
-        return self.payload
+def test_preview_mode_cannot_start_video_generation(monkeypatch):
+    monkeypatch.setattr(api, "PREVIEW_ONLY", True)
+    with pytest.raises(HTTPException) as error:
+        api.require_generation_ready()
+    assert error.value.status_code == 403
 
 
-class FakeAsyncClient:
-    responses = {}
-
-    def __init__(self, *args, **kwargs):
-        pass
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, exc_type, exc, traceback):
-        return False
-
-    async def get(self, url):
-        endpoint = url.rsplit("/", 1)[-1]
-        return self.responses[endpoint]
-
-
-def test_engine_status_distinguishes_reachable_but_protected_api(tmp_path, monkeypatch):
-    import asyncio
-
-    monkeypatch.setattr(api, "PREVIEW_ONLY", False)
-    monkeypatch.setattr(api, "WORKFLOW_PATH", tmp_path / "missing-workflow.json")
-    FakeAsyncClient.responses = {
-        "system_stats": FakeResponse(403),
-        "queue": FakeResponse(403),
-    }
-    monkeypatch.setattr(api.httpx, "AsyncClient", FakeAsyncClient)
-
-    result = asyncio.run(api.engine_status_payload())
-
-    assert result["online"] is True
-    assert result["server_reachable"] is True
-    assert result["api_accessible"] is False
-    assert result["ready_for_submission"] is False
-    assert "protected" in result["message"].lower()
-
-
-def test_engine_status_falls_back_to_queue_when_stats_is_protected(tmp_path, monkeypatch):
-    import asyncio
-
-    monkeypatch.setattr(api, "PREVIEW_ONLY", False)
-    monkeypatch.setattr(api, "WORKFLOW_PATH", tmp_path / "missing-workflow.json")
-    FakeAsyncClient.responses = {
-        "system_stats": FakeResponse(403),
-        "queue": FakeResponse(200, {"queue_running": [], "queue_pending": []}),
-    }
-    monkeypatch.setattr(api.httpx, "AsyncClient", FakeAsyncClient)
-
-    result = asyncio.run(api.engine_status_payload())
-
-    assert result["online"] is True
-    assert result["api_accessible"] is True
-    assert result["reachable_endpoints"] == ["/queue"]
-
-
-class FakeSocket:
-    def __init__(self, messages):
-        self.messages = iter(messages)
-        self.closed = False
-        self.timeout = None
-
-    def settimeout(self, value):
-        self.timeout = value
-
-    def recv(self):
-        return next(self.messages)
-
-    def close(self):
-        self.closed = True
-
-
-def test_comfy_websocket_url_uses_expected_local_route(monkeypatch):
-    monkeypatch.setattr(api, "COMFY", "http://127.0.0.1:8188")
-    assert api.comfy_websocket_url().startswith("ws://127.0.0.1:8188/ws?clientId=")
-
-
-def test_websocket_progress_is_filtered_by_prompt_id():
-    import json
-
-    socket = FakeSocket([
-        json.dumps({"type": "progress", "data": {"prompt_id": "other", "value": 1, "max": 2}}),
-        json.dumps({"type": "progress", "data": {"prompt_id": "target", "value": 3, "max": 4, "node": "9"}}),
-        json.dumps({"type": "executing", "data": {"prompt_id": "target", "node": None}}),
-    ])
-    updates = []
-
-    completed = api.wait_for_comfy_execution(
-        socket,
-        "target",
-        lambda value, node: updates.append((value, node)),
-    )
-
-    assert completed is True
-    assert updates == [(75, "9")]
-    assert socket.closed is True
-
-
-def test_websocket_execution_error_is_reported():
-    import json
-
-    socket = FakeSocket([
-        json.dumps({
-            "type": "execution_error",
-            "data": {
-                "prompt_id": "target",
-                "exception_message": "Missing video model weights",
-            },
-        })
-    ])
-
-    with pytest.raises(RuntimeError, match="Missing video model weights"):
-        api.wait_for_comfy_execution(socket, "target", lambda value, node: None)
-    assert socket.closed is True
+def test_invalid_model_dimensions_are_rejected():
+    with pytest.raises(HTTPException) as error:
+        api.validate_dimensions(481, 720)
+    assert error.value.status_code == 422

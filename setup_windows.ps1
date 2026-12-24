@@ -57,9 +57,8 @@ Pop-Location
 $EnvFile = Join-Path $Backend ".env"
 if (-not (Test-Path $EnvFile)) {
   @"
-COMFYUI_URL=http://127.0.0.1:8188
-COMFYUI_TIMEOUT_SECONDS=1800
 NEURAL_STUDIO_DATA_DIR=$DataDir
+NEURAL_STUDIO_PREVIEW_ONLY=0
 CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 "@ | Set-Content -Encoding UTF8 $EnvFile
 }

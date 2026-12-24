@@ -1,0 +1,6 @@
+diffusers>=0.35.0,<1
+transformers>=4.45.0
+accelerate>=1.0.0
+safetensors>=0.4.5
+sentencepiece>=0.2.0
+imageio[ffmpeg]>=2.36.0

@@ -1,37 +1,43 @@
 # Neural Studio
 
-Neural Studio is a local-first AI video production workstation. It combines a React story studio with a FastAPI orchestration layer for a local ComfyUI video runtime.
+Neural Studio is a local-first AI video production application. Its direct video engine is managed by the app and uses Hugging Face Diffusers, not a separate ComfyUI desktop workflow.
 
-## Current features
+## Current application features
 
-- Three production styles: 3D cartoon story, stickman comedy and stickman history.
-- Five-scene storyboard planner with scene timing and a first-draft voiceover script.
-- Scene duration converted into frame-count inputs using the selected FPS.
-- Local ComfyUI workflow integration with automatic input detection, WebSocket progress monitoring and HTTP-history fallback.
-- Sequential scene generation and FFmpeg MP4 assembly.
-- Persistent job history across browser refreshes and explicit recovery state after backend restarts.
-- Runtime status distinguishes an offline engine from a reachable server whose API is protected.
-- Workflow inspection auto-detects common prompt, seed, dimension and frame inputs, leaving ambiguous fields for review.
-- Windows launcher checks and starts both app servers, waits for readiness, and avoids opening duplicate instances.
-- GitHub Codespaces preview mode for the interface and storyboard planner.
+- React video studio with 3D cartoon, stickman comedy and stickman history story formats.
+- Five-scene storyboard templates with scene timing and a first-draft voiceover script.
+- Direct CogVideoX 2B inference through Diffusers. No ComfyUI server, workflow JSON or node mapping is used by the new engine.
+- App-managed hardware diagnostics, model compatibility gate, runtime setup and model download.
+- CUDA/ROCm detection, conservative VRAM/RAM/storage checks and model installation progress.
+- Sequential scene rendering, FFmpeg MP4 assembly, job history and persisted recovery state.
+- GitHub Codespaces browser preview for the UI and storyboard planner.
 
-## Important limitations
+## First direct model
 
-This repository is **not yet a verified one-click text-to-video product**. A compatible video model, its required components, and a valid local video workflow must still be installed in ComfyUI. The app does not bundle model weights.
+The first engine uses [CogVideoX 2B](https://huggingface.co/zai-org/CogVideoX-2b), an Apache-2.0 open-weight model. The upstream repository is approximately 13.8 GB. The first supported local runtime targets NVIDIA CUDA and supported Linux ROCm PyTorch environments.
 
-The previously reported PC profile (RX 6500M with 4 GB VRAM and 8 GB system RAM) is restrictive for current local video models. Do not download large checkpoints until the exact model and runtime are checked against the machine.
+Neural Studio uses conservative installation targets of 8 GB GPU VRAM, 16 GB system RAM and 25 GB free disk. These are application safety thresholds, not guarantees of speed or output quality. The actual machine and driver are checked before setup begins.
 
-The current multi-scene export is video-only. Local voice synthesis, timed subtitles, reference-image conditioning, and verified character identity across shots are not implemented yet. The history storyboard is a structure template and requires factual verification before publishing.
+**The previously reported RX 6500M 4 GB / 8 GB RAM machine does not pass these thresholds.** Neural Studio will block model installation on that machine rather than download weights that are likely to fail. Windows AMD DirectML is not enabled in this first direct engine.
 
 ## Run on Windows
 
-Clone the repository to D: and double-click `run_windows.bat`. It prepares dependencies, checks FFmpeg, starts FastAPI and Vite, waits for both health checks, and opens the studio.
+Clone the repository to D: and double-click `run_windows.bat`. It prepares the app dependencies, checks FFmpeg, starts FastAPI and Vite, waits for both services, and opens the studio.
 
-Project data and exports are stored under `D:\NeuralStudioData`. The app does not download AI weights during setup.
+Application data, downloaded weights and generated videos are kept under `D:\NeuralStudioData`. The application dependency setup does not download AI weights.
+
+When the machine passes the engine checks, use the **Install Neural Studio engine** action in the app. It installs the matching PyTorch runtime, Diffusers dependencies and model weights. The setup is blocked before downloads on incompatible hardware.
 
 ## Phone/browser preview
 
-Open the repository in GitHub, choose **Code → Codespaces → Create codespace on main**. The .devcontainer configuration starts the app and forwards port 5173. Preview mode supports the story planner and UI only; it deliberately disables local video inference.
+Open the repository in GitHub, choose **Code → Codespaces → Create codespace on main**. The preview supports the interface and storyboard planner only; GPU video generation and model installation are disabled in preview mode.
+
+## Known product gaps
+
+- Voiceover synthesis and timed subtitle generation are not yet integrated.
+- Text-only prompting does not guarantee identical characters between independently generated scenes.
+- CogVideoX 2B has model-specific resolution, frame-count, language and quality limits.
+- A complete MP4 has not yet been verified on the user's target PC.
 
 ## Tests
 
@@ -41,4 +47,4 @@ Frontend: `cd frontend && npm run build`
 
 ## License
 
-Application code: MIT. ComfyUI, model weights, custom nodes and third-party assets remain under their respective licenses.
+Neural Studio application code: MIT. CogVideoX 2B: Apache-2.0. PyTorch, Diffusers, Transformers and FFmpeg are separate open-source projects with their own licenses.

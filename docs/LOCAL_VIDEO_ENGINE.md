@@ -1,35 +1,44 @@
-# Local video engine
+# Direct local video engine
 
-## ComfyUI integration
+## Runtime architecture
 
-ComfyUI exposes HTTP routes for workflow submission, queue state and history, plus a WebSocket endpoint for execution events. Neural Studio posts API-format workflows to `/prompt`, tracks the selected `prompt_id` through `/ws?clientId=...`, reads completion output from `/history/{prompt_id}`, and downloads saved video through `/view`.
+Neural Studio calls Hugging Face Diffusers directly through `backend/direct_engine.py`. The first built-in pipeline is `CogVideoXPipeline` with the official `zai-org/CogVideoX-2b` model snapshot.
 
-Official references:
-- Server HTTP and WebSocket routes: https://docs.comfy.org/development/comfyui-server/comms_routes
-- Server message events: https://docs.comfy.org/development/comfyui-server/comms_messages
-- API examples (recommended WebSocket + history pattern): https://docs.comfy.org/development/comfyui-server/api-examples
-- Wan 2.2 workflow guide: https://docs.comfy.org/tutorials/video/wan/wan2_2
+References:
+- CogVideoX 2B model card and files: https://huggingface.co/zai-org/CogVideoX-2b
+- Diffusers CogVideoX pipeline: https://huggingface.co/docs/diffusers/api/pipelines/cogvideox
+- Diffusers memory optimization: https://huggingface.co/docs/diffusers/optimization/memory
+- PyTorch current install matrix: https://pytorch.org/get-started/locally/
 
-The WebSocket is opened before submission to avoid missing early execution events. If the connection cannot be established or drops, the backend falls back to history polling. A job is completed only after it retrieves an actual video file. The workflow inspector also suggests common input mappings for text prompts, seeds, dimensions and frame counts. It leaves ambiguous candidates untouched so the user can review them.
+The model manager installs a compatible PyTorch runtime, Diffusers dependencies and model files only after the machine passes its compatibility gate. Model weights are stored outside the Git repository under the configured data directory.
 
-## Story timing
+## Compatibility gate
 
-The planner allocates the requested duration across five scenes. Story generation passes each scene's target seconds and the chosen FPS to the backend, which calculates the requested frame count and maps it to the configured frame input when present. The workflow/model may impose additional frame alignment requirements; check its documentation before using a custom workflow.
+The initial release targets NVIDIA CUDA and supported Linux ROCm PyTorch installations. Windows AMD DirectML is not validated by this Diffusers pipeline.
 
-## Hardware warning
+Conservative Neural Studio setup thresholds:
+- GPU VRAM: 8 GB
+- System RAM: 16 GB
+- Free disk: 25 GB
 
-The previously reported machine has 4 GB dedicated GPU VRAM and 8 GB system RAM. This is below the reference requirement for several current local video models. Model selection must be based on the exact GPU backend, VRAM, RAM, model files and workflow. No model weights are automatically installed.
+The official model repository is approximately 13.8 GB, with a 9.52 GB text encoder directory and 3.39 GB transformer directory. These numbers explain why the earlier RX 6500M 4 GB / 8 GB RAM machine is not offered an automatic download. The thresholds are conservative software safety gates, not a guarantee that every qualifying GPU will generate quickly.
 
-## Remaining product gaps
+## Pipeline settings
 
-- Integrated model catalog, compatibility checker and one-click model installer.
-- Built-in maintained workflows so users do not need to map node IDs.
-- Local narration generation and audio/video synchronization.
-- Timed captions and subtitle styling.
-- Reference-image conditioning and verified character consistency between scenes.
-- End-to-end MP4 test on the actual target GPU.
-- Audio-aware final muxing and export presets.
+- Output rate: model-native 8 FPS.
+- Maximum frames per clip: 49.
+- Frame count follows the 4n+1 pattern.
+- Sequential CPU offload and VAE slicing/tiling are enabled to reduce accelerator memory pressure.
+- Multi-scene stories render clips sequentially and join them using FFmpeg.
+
+## Remaining gaps
+
+- Local voice synthesis and audio muxing.
+- Timed subtitle rendering.
+- Reference-image conditioning and character consistency across scenes.
+- A verified end-to-end run on a compatible target GPU.
+- Additional runtimes for Windows AMD or other accelerator backends.
 
 ## Licensing
 
-Neural Studio application code is MIT licensed. ComfyUI is a separate project. Model checkpoints, text encoders, VAEs, custom nodes and LoRAs can each have their own license. Review them before downloading or redistributing.
+CogVideoX 2B is published under Apache-2.0. PyTorch, Diffusers, Transformers and FFmpeg are independent projects under their respective licenses. Review model and dependency terms before redistribution.
