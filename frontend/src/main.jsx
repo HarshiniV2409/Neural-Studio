@@ -210,14 +210,14 @@ function App() {
           <div>
             <div className="eyebrow">OPEN-WEIGHT · LOCAL INFERENCE</div>
             <h1>Make your next <em>story.</em></h1>
-            <p>Neural Studio sends jobs to your own local ComfyUI installation.</p>
+            <p>Neural Studio story planning runs in your browser preview. Video inference requires a compatible GPU host.</p>
           </div>
           <button className="icon-button" onClick={refreshStatus} title="Refresh runtime status"><RefreshCw size={17} /></button>
         </header>
 
         <div className="status-strip">
           <span className={"status-dot " + statusClass} />
-          <b>{status?.online ? "COMFYUI ONLINE" : "COMFYUI OFFLINE"}</b>
+          <b>{status?.preview_only ? "PHONE PREVIEW MODE" : status?.online ? "COMFYUI ONLINE" : "COMFYUI OFFLINE"}</b>
           <span>{status?.message || "Checking local runtime…"}</span>
           <small>{status?.server || "127.0.0.1:8188"}</small>
         </div>
@@ -318,7 +318,7 @@ function App() {
 
             <div className="panel hardware">
               <div className="panel-heading"><div><span className="step">04 / MACHINE CHECK</span><h2>Runtime readiness</h2></div><Activity /></div>
-              <div className="hardware-row"><span>ComfyUI server</span><b className={status?.online ? "text-good" : "text-bad"}>{status?.online ? "Reachable" : "Not reachable"}</b></div>
+              <div className="hardware-row"><span>{status?.preview_only ? "Video inference" : "ComfyUI server"}</span><b className={status?.preview_only ? "" : status?.online ? "text-good" : "text-bad"}>{status?.preview_only ? "Disabled in phone preview" : status?.online ? "Reachable" : "Not reachable"}</b></div>
               <div className="hardware-row"><span>API workflow</span><b>{status?.workflow_configured ? "Configured" : "Not imported"}</b></div>
               <div className="hardware-row"><span>Execution device</span><b>{status?.devices?.map(d => d.name || d.type || "Device").join(", ") || "Unknown"}</b></div>
               <p className="note">This checks the local server, not whether every model fits your GPU. ComfyUI validates the selected workflow and hardware at execution time.</p>
