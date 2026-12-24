@@ -2,7 +2,7 @@
 
 ## Runtime architecture
 
-Neural Studio calls Hugging Face Diffusers directly through `backend/direct_engine.py`. The first built-in pipeline is `CogVideoXPipeline` with the official `zai-org/CogVideoX-2b` model snapshot.
+Neural Studio calls Hugging Face Diffusers directly through `backend/direct_engine.py`. The first built-in pipeline is `CogVideoXPipeline` with the official `zai-org/CogVideoX-2b` model snapshot. The generation path does not use a ComfyUI server, workflow JSON or node mapping.
 
 References:
 - CogVideoX 2B model card and files: https://huggingface.co/zai-org/CogVideoX-2b
@@ -18,18 +18,20 @@ The initial release targets NVIDIA CUDA and supported Linux ROCm PyTorch install
 
 Conservative Neural Studio setup thresholds:
 - GPU VRAM: 8 GB
-- System RAM: 16 GB
+- System RAM: 32 GB
 - Free disk: 25 GB
 
-The official model repository is approximately 13.8 GB, with a 9.52 GB text encoder directory and 3.39 GB transformer directory. These numbers explain why the earlier RX 6500M 4 GB / 8 GB RAM machine is not offered an automatic download. The thresholds are conservative software safety gates, not a guarantee that every qualifying GPU will generate quickly.
+The official model repository is approximately 13.8 GB, with a 9.52 GB text encoder directory and a 3.39 GB transformer directory. The 32 GB RAM threshold gives the large text encoder and other pipeline components more headroom during loading. The earlier RX 6500M 4 GB / 8 GB RAM machine is below these thresholds, so setup is blocked before model download.
+
+These are conservative application safety thresholds, not guarantees of speed or output quality on every qualifying GPU.
 
 ## Pipeline settings
 
 - Output rate: model-native 8 FPS.
-- Maximum frames per clip: 49.
-- Frame count follows the 4n+1 pattern.
+- CogVideoX receives an input frame count divisible by four. The pipeline emits one additional frame; the default is 48 input frames and 49 output frames.
+- Story scenes are limited to approximately 6 seconds per clip in this release and joined with FFmpeg.
 - Sequential CPU offload and VAE slicing/tiling are enabled to reduce accelerator memory pressure.
-- Multi-scene stories render clips sequentially and join them using FFmpeg.
+- Portrait output is requested for vertical social video, although the model's published training aspect ratio is primarily landscape.
 
 ## Remaining gaps
 

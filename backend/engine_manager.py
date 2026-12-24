@@ -28,7 +28,7 @@ MODEL_CATALOG: dict[str, dict[str, Any]] = {
         "license": "Apache-2.0",
         "size_gb": 13.8,
         "minimum_vram_gb": 8.0,
-        "minimum_ram_gb": 16.0,
+        "minimum_ram_gb": 32.0,
         "minimum_free_disk_gb": 25.0,
         "runtime": "PyTorch + Diffusers",
         "native_fps": 8,

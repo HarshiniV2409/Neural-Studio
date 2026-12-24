@@ -9,10 +9,15 @@ import shutil
 import subprocess
 import time
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parent
+load_dotenv(ROOT / ".env")
+
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -30,8 +35,6 @@ from engine_manager import (
 )
 from storyboard import build_storyboard
 
-load_dotenv()
-ROOT = Path(__file__).resolve().parent
 OUT = DATA / "outputs"
 OUT.mkdir(parents=True, exist_ok=True)
 
@@ -45,10 +48,17 @@ JOBS: dict[str, dict[str, Any]] = {}
 TASKS: dict[str, asyncio.Task] = {}
 RUN_LOCK = asyncio.Lock()
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    restore_jobs()
+    yield
+
+
 app = FastAPI(
     title="Neural Studio Local API",
-    version="0.4.0",
+    version="0.4.1",
     description="Direct local video generation using an app-managed Diffusers engine.",
+    lifespan=lifespan,
 )
 origins = [
     item.strip()
@@ -151,11 +161,6 @@ def restore_jobs() -> None:
             JOBS[job_id] = job
         except (OSError, ValueError, TypeError):
             continue
-
-
-@app.on_event("startup")
-async def on_startup() -> None:
-    restore_jobs()
 
 
 def require_generation_ready() -> None:
