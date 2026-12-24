@@ -23,7 +23,7 @@ Neural Studio uses conservative installation targets of 8 GB GPU VRAM, 32 GB sys
 
 ## Run on Windows
 
-Clone the repository to D: and double-click `run_windows.bat`. It prepares the app dependencies, checks FFmpeg, starts FastAPI and Vite, waits for both services, and opens the studio.
+Clone the repository to D: and double-click `run_windows.bat`. It prepares the app dependencies, starts FastAPI and Vite, waits for both services, and opens the studio.
 
 Application data, downloaded weights and generated videos are kept under `D:\NeuralStudioData`. The application dependency setup does not download AI weights.
 

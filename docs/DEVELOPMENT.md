@@ -4,7 +4,7 @@
 
 1. Clone the repository to `D:\Neural-Studio`.
 2. Double-click `run_windows.bat`.
-3. The launcher checks Python 3.11 and Node.js, installs app dependencies only when their manifests change, prepares `D:\NeuralStudioData`, checks FFmpeg, starts both servers if needed, waits for health checks, and opens the UI.
+3. The launcher checks Python 3.11 and Node.js, installs app dependencies only when their manifests change, prepares `D:\NeuralStudioData`, starts both servers if needed, waits for health checks, and opens the UI.
 
 The application setup does not download AI weights. It does not install ComfyUI.
 
@@ -17,7 +17,7 @@ The model manager:
 - detects NVIDIA CUDA through the installed PyTorch runtime or `nvidia-smi`;
 - detects supported ROCm through PyTorch on Linux;
 - blocks Windows AMD DirectML in this first engine;
-- applies conservative requirements of 8 GB VRAM, 16 GB RAM and 25 GB free disk;
+- applies conservative requirements of 8 GB VRAM, 32 GB RAM and 25 GB free disk;
 - installs the CUDA PyTorch runtime plus Diffusers dependencies only after compatibility passes;
 - downloads the official Hugging Face model snapshot and verifies `model_index.json`.
 

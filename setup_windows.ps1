@@ -63,27 +63,7 @@ CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 "@ | Set-Content -Encoding UTF8 $EnvFile
 }
 
-if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
-  $Winget = Get-Command winget -ErrorAction SilentlyContinue
-  if ($Winget) {
-    Write-Host "FFmpeg is missing. Attempting installation through winget..." -ForegroundColor Yellow
-    try {
-      winget install --id Gyan.FFmpeg --exact --accept-source-agreements --accept-package-agreements --silent
-      $InstallExitCode = $LASTEXITCODE
-    } catch {
-      $InstallExitCode = 1
-    }
-    if ($InstallExitCode -ne 0) {
-      Write-Warning "FFmpeg could not be installed automatically. Multi-scene MP4 assembly will remain unavailable until FFmpeg is installed."
-    } elseif (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
-      Write-Warning "FFmpeg was installed but is not yet available in this terminal. Restart the terminal before using story assembly."
-    }
-  } else {
-    Write-Warning "FFmpeg and winget were not found. Multi-scene MP4 assembly needs FFmpeg."
-  }
-} else {
-  Write-Host "FFmpeg is ready." -ForegroundColor Green
-}
+Write-Host "The video engine bundles its own FFmpeg binary during engine setup." -ForegroundColor DarkGray
 
 Write-Host ""
 Write-Host "Setup complete. No AI model weights were downloaded." -ForegroundColor Green
