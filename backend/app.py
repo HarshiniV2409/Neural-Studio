@@ -125,8 +125,20 @@ async def health():
 
 @app.get("/api/engine/status")
 async def engine_status():
-    """Probe ComfyUI through the backend, with fallbacks for protected endpoints."""
+    """Report the active mode before probing any local video runtime."""
     configured = WORKFLOW_PATH.exists()
+    if os.getenv("NEURAL_STUDIO_PREVIEW_ONLY", "").lower() in {"1", "true", "yes"}:
+        return {
+            "online": False,
+            "server_reachable": False,
+            "server": "cloud preview",
+            "workflow_configured": configured,
+            "devices": [],
+            "reachable_endpoints": [],
+            "ready_for_submission": False,
+            "preview_only": True,
+            "message": "Neural Studio is running in phone/browser preview mode. Storyboard planning is available; local video generation needs a compatible GPU computer.",
+        }
     result = {
         "online": False,
         "server_reachable": False,

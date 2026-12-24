@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import "./style.css";
 
-const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+const API = import.meta.env.VITE_API_URL || "";
 const presets = {
   "3d_story": "High-quality stylized 3D cartoon animation, expressive rounded characters, colorful cinematic environment, soft global illumination, consistent character design, vertical mobile framing.",
   "stickman_comedy": "Clean 2D stick figure animation, bold readable silhouettes, simple expressive faces, smooth squash-and-stretch motion, uncluttered backgrounds, visual comedy timing.",

@@ -1,35 +1,31 @@
 # Neural Studio
 
-Neural Studio is a local-first AI video production workstation. It provides a React studio and FastAPI orchestration layer for a video-generation runtime on the user's own computer.
+Neural Studio is a local-first AI video production workstation. The repository currently contains a React studio, a FastAPI backend, an offline storyboard planner, and an integration layer for a local ComfyUI video runtime.
 
-## Current implementation
+## Open from a phone
 
-- React + Vite studio interface with 3D cartoon, stickman comedy and stickman history prompt presets.
-- Offline five-scene storyboard templates based on the six supplied reference videos.
-- Local ComfyUI API probing with fallback checks for protected status endpoints.
-- Import of ComfyUI API-format workflows and explicit input bindings (current developer integration path).
-- Local ComfyUI job submission, scene sequencing, actual video retrieval and FFmpeg MP4 assembly.
-- Windows one-click launcher that checks/installs app dependencies, prepares the D: data folder, starts backend/frontend and opens the studio.
-- Backend unit tests and GitHub Actions checks.
+This repository includes a GitHub Codespaces configuration for a browser preview:
+1. Open the repository in GitHub while signed in.
+2. Open the green **Code** menu, choose **Codespaces**, then **Create codespace on main**.
+3. Wait for the environment setup to finish. The port 5173 preview opens automatically. If it does not, open the **Ports** tab and open port 5173.
 
-## Important reality check
+The Codespaces configuration starts the frontend and backend automatically. It runs in **preview-only mode**: storyboards and the interface work, but video inference is deliberately disabled because a standard Codespace does not provide the local GPU required by the current video engine.
 
-This is an application/runtime integration layer, not a bundled or hardware-validated video foundation model. The app does not yet automatically install a model and a compatible workflow, and it has not generated a verified MP4 on the user's PC. Do not describe the current build as a finished one-click text-to-video product.
+## Windows local run
 
-The previously reported PC has 4 GB GPU VRAM and 8 GB system RAM. Those limits are a serious constraint for modern local video diffusion models. The app must run a compatibility check before any large model download; it must not silently download a model likely to fail.
+Double-click `run_windows.bat` from a Windows machine. It prepares the app dependencies, starts the backend and frontend, and opens the studio. A compatible local video model/runtime is still needed for actual video generation.
 
-## Start
+## Current capabilities
 
-Double-click `run_windows.bat` from the D: drive project folder. It prepares the application dependencies, starts the backend and frontend, and opens the studio. No AI weights are downloaded by this launcher.
+- Three visual story styles and offline five-scene storyboard templates.
+- ComfyUI local API integration, sequential scene generation and FFmpeg MP4 assembly.
+- Browser-based preview environment through Codespaces.
+- Model weights and generated videos are excluded from Git.
 
-## Architecture
+## Not yet complete
 
-- Frontend: React + Vite
-- Backend: FastAPI + HTTPX
-- Local inference integration: ComfyUI server API
-- Scene assembly: FFmpeg
-- Data/output storage: local filesystem
+The repository does not yet bundle or automatically install a verified video foundation model. The current PC profile reported for the project (RX 6500M 4 GB VRAM, 8 GB RAM) is below the reference requirement for several current local video models. Voiceover, subtitle synchronization, and proven character-reference consistency are also pending.
 
 ## License
 
-Application code: MIT. ComfyUI, model weights, custom nodes and third-party assets remain under their own licenses.
+Application code: MIT. ComfyUI, model weights, custom nodes, and third-party assets retain their own licenses.

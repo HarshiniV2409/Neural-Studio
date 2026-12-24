@@ -1,27 +1,22 @@
-# Development setup
+# Development and phone preview
 
-## One-click application launch
+## Phone-only preview with GitHub Codespaces
 
-On Windows, clone the repository onto D: once. Then double-click `run_windows.bat`. It runs the setup script, creates the backend virtual environment if needed, installs backend dependencies, installs frontend packages only when missing, prepares `D:\NeuralStudioData`, attempts a silent FFmpeg install via winget, starts the backend/frontend and opens the studio.
+The .devcontainer setup creates a Python 3.11 + Node 20 workspace, installs the app dependencies, starts FastAPI and Vite, and forwards port 5173 to the browser. Open Code → Codespaces → Create codespace on main from the GitHub repository. After provisioning, open forwarded port 5173 if it does not open automatically.
 
-The launcher does not install AI video model weights. Model downloads are intentionally separated from application setup until hardware compatibility has been checked.
+This mode sets NEURAL_STUDIO_PREVIEW_ONLY=1. The storyboard planner and interface are available. The video-generation button remains disabled and the API reports that video inference needs a compatible GPU computer.
 
-## Current video pipeline
+Codespaces is remote development compute, not the user's own GPU. It is suitable for previewing the interface and backend, not for running this project's local video model.
 
-The backend probes a local ComfyUI server, accepts an API-format workflow, maps prompt/seed/size/frame values to workflow nodes, submits jobs, polls ComfyUI history, downloads real saved videos, and assembles scene clips into an MP4 using FFmpeg.
+## Windows local run
 
-The story planner creates five offline template scenes. Story generation runs each scene through the local ComfyUI workflow in sequence and joins the resulting clips. It does not return a fake video if a scene fails.
+Run run_windows.bat from the repository root. The script sets up app dependencies, attempts to install FFmpeg, starts FastAPI and Vite, and opens the browser. Local model weights are not automatically installed by the setup script.
 
-## Current limitations
+## Video engine
 
-- The current release still requires a compatible local model and a configured workflow.
-- No model weights are bundled or automatically installed.
-- Voiceover synthesis and caption synchronization are not yet integrated.
-- Text-only character descriptions do not guarantee visual identity consistency.
-- A complete end-to-end MP4 has not yet been verified on the user's PC.
+The local Windows app can connect to a locally installed ComfyUI server until the integrated model manager and direct inference runtime are implemented. The current adapter accepts API-format workflows, submits jobs, polls history, downloads saved video files, and joins multi-scene clips with FFmpeg.
 
 ## Tests
 
-From backend: `.venv\Scripts\python.exe -m pytest`
-
-From frontend: `npm run build`
+From backend: `.venv/bin/python -m pytest` in Codespaces or `.venv\Scripts\python.exe -m pytest` on Windows.
+From frontend: `npm run build`.
