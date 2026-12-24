@@ -19,7 +19,7 @@ The initial release targets NVIDIA CUDA and supported Linux ROCm PyTorch install
 Conservative Neural Studio setup thresholds:
 - GPU VRAM: 8 GB
 - System RAM: 32 GB
-- Free disk: 25 GB
+- Free disk: 40 GB
 
 The official model repository is approximately 13.8 GB, with a 9.52 GB text encoder directory and a 3.39 GB transformer directory. The 32 GB RAM threshold gives the large text encoder and other pipeline components more headroom during loading. The earlier RX 6500M 4 GB / 8 GB RAM machine is below these thresholds, so setup is blocked before model download.
 

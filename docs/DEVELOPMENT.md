@@ -17,7 +17,7 @@ The model manager:
 - detects NVIDIA CUDA through the installed PyTorch runtime or `nvidia-smi`;
 - detects supported ROCm through PyTorch on Linux;
 - blocks Windows AMD DirectML in this first engine;
-- applies conservative requirements of 8 GB VRAM, 32 GB RAM and 25 GB free disk;
+- applies conservative requirements of 8 GB VRAM, 32 GB RAM and 40 GB free disk;
 - installs the CUDA PyTorch runtime plus Diffusers dependencies only after compatibility passes;
 - downloads the official Hugging Face model snapshot and verifies `model_index.json`.
 

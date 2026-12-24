@@ -467,7 +467,7 @@ function App() {
                 <div className="hardware-stat">
                   <span><HardDrive size={14} /> Free storage</span>
                   <b>{hardware.free_disk_gb != null ? hardware.free_disk_gb + " GB" : "Not detected"}</b>
-                  <small>Target: 25 GB</small>
+                  <small>Target: 40 GB</small>
                 </div>
                 <div className="hardware-stat">
                   <span><Settings2 size={14} /> Runtime</span>
