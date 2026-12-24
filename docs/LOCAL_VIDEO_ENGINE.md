@@ -28,7 +28,7 @@ These are conservative application safety thresholds, not guarantees of speed or
 ## Pipeline settings
 
 - Output rate: model-native 8 FPS.
-- CogVideoX receives an input frame count divisible by four. The pipeline emits one additional frame; the default is 48 input frames and 49 output frames.
+- CogVideoX receives an input frame count divisible by four. The pipeline emits one additional frame; the default is 48 input frames and 49 output frames. The model is rendered at its documented native 720×480 landscape resolution, then center-cropped to a 270×480 region and upscaled to 720×1280 (9:16). The story prompts keep essential action in that central safe area, but elements at the far left or right may be cropped.
 - Story scenes are limited to approximately 6 seconds per clip in this release and joined with FFmpeg.
 - Sequential CPU offload and VAE slicing/tiling are enabled to reduce accelerator memory pressure.
 - Portrait output is requested for vertical social video, although the model's published training aspect ratio is primarily landscape.

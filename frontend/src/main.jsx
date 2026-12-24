@@ -192,8 +192,8 @@ function App() {
           prompt: STYLES[style] + " " + prompt.trim(),
           negative_prompt: negative,
           seed: seed.trim() ? Number(seed) : null,
-          width: 480,
-          height: 720,
+          width: 720,
+          height: 480,
           frames: 48,
           steps: Number(steps)
         })

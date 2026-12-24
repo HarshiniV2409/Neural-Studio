@@ -83,8 +83,8 @@ class GenerateRequest(BaseModel):
         max_length=2000,
     )
     seed: int | None = Field(default=None, ge=0, le=2**63 - 1)
-    width: int = Field(default=480, ge=256, le=1024)
-    height: int = Field(default=720, ge=256, le=1024)
+    width: int = Field(default=720, ge=720, le=720)
+    height: int = Field(default=480, ge=480, le=480)
     frames: int = Field(default=48, ge=8, le=48)
     steps: int = Field(default=30, ge=10, le=50)
 
@@ -230,11 +230,29 @@ def model_frame_count(seconds: float) -> int:
     return min(valid_counts, key=lambda value: abs(value - requested))
 
 
+def ffmpeg_executable() -> str:
+    """Use the FFmpeg binary bundled with imageio where possible."""
+    try:
+        import imageio_ffmpeg
+
+        executable = imageio_ffmpeg.get_ffmpeg_exe()
+        if executable and Path(executable).is_file():
+            return executable
+    except Exception:
+        pass
+    executable = shutil.which("ffmpeg")
+    if not executable:
+        raise RuntimeError(
+            "FFmpeg is unavailable. Install the Neural Studio video dependencies or install FFmpeg."
+        )
+    return executable
+
+
 def validate_dimensions(width: int, height: int) -> None:
-    if width % 16 or height % 16:
+    if (width, height) != (720, 480):
         raise HTTPException(
             status_code=422,
-            detail="Width and height must be divisible by 16 for this model.",
+            detail="CogVideoX 2B requires native 720×480 landscape input. Neural Studio converts each result to vertical 9:16 automatically.",
         )
 
 
@@ -438,8 +456,7 @@ async def run_story_job(
         job.update(status="running", progress=1, updated_at=time.time())
         save_job(job)
         try:
-            if not shutil.which("ffmpeg"):
-                raise RuntimeError("FFmpeg is required to join scene clips. Install it and add it to PATH.")
+            ffmpeg_executable()  # Fail before spending time rendering if FFmpeg is unavailable.
 
             scene_paths: list[Path] = []
             for index, scene in enumerate(scenes):
@@ -521,9 +538,7 @@ def assemble_story(
     height: int,
     fps: int,
 ) -> None:
-    ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg:
-        raise RuntimeError("FFmpeg executable was not found.")
+    ffmpeg = ffmpeg_executable()
     if not scene_paths:
         raise RuntimeError("No generated scenes are available to assemble.")
 

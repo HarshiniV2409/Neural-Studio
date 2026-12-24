@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import gc
+import shutil
+import subprocess
 import threading
 from pathlib import Path
 from typing import Any
@@ -69,13 +71,28 @@ def unload_pipeline() -> None:
         gc.collect()
 
 
+def _ffmpeg_executable() -> str:
+    try:
+        import imageio_ffmpeg
+
+        executable = imageio_ffmpeg.get_ffmpeg_exe()
+        if executable and Path(executable).is_file():
+            return executable
+    except Exception:
+        pass
+    executable = shutil.which("ffmpeg")
+    if not executable:
+        raise RuntimeError("FFmpeg is unavailable. Install the video engine dependencies or install FFmpeg.")
+    return executable
+
+
 def render_clip(
     *,
     prompt: str,
     output_path: Path,
     negative_prompt: str = "low quality, flicker, distortion, text, watermark",
-    width: int = 480,
-    height: int = 720,
+    width: int = 720,
+    height: int = 480,
     num_frames: int = 48,
     steps: int = 30,
     guidance_scale: float = 6.0,
@@ -88,8 +105,8 @@ def render_clip(
         raise ValueError("A non-empty prompt is required.")
     if num_frames < 8 or num_frames > 48 or num_frames % 4 != 0:
         raise ValueError("CogVideoX input frame count must be 8..48 and divisible by 4; the output contains one extra frame.")
-    if width < 256 or height < 256 or width % 16 or height % 16:
-        raise ValueError("Width and height must be at least 256 and divisible by 16.")
+    if (width, height) != (720, 480):
+        raise ValueError("CogVideoX 2B requires native 720×480 landscape input. Portrait conversion is handled automatically after generation.")
     if steps < 10 or steps > 50:
         raise ValueError("Inference steps must be between 10 and 50.")
     if fps != 8:
@@ -122,16 +139,35 @@ def render_clip(
         )
         frames = result.frames[0]
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        export_to_video(frames, str(output_path), fps=fps)
-        if not output_path.is_file() or output_path.stat().st_size == 0:
-            raise RuntimeError("The video pipeline returned without creating a valid MP4.")
+        landscape_path = output_path.with_name(output_path.stem + ".landscape.tmp.mp4")
+        try:
+            export_to_video(frames, str(landscape_path), fps=fps)
+            ffmpeg = _ffmpeg_executable()
+            crop_width = 270  # Center 9:16 crop from the native 720x480 frame.
+            command = [
+                ffmpeg, "-y", "-i", str(landscape_path),
+                "-vf", f"crop={crop_width}:480:(iw-{crop_width})/2:0,scale=720:1280:flags=lanczos,setsar=1",
+                "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(output_path),
+            ]
+            completed = subprocess.run(
+                command, capture_output=True, text=True, timeout=1800, check=False
+            )
+            if completed.returncode != 0 or not output_path.is_file() or output_path.stat().st_size == 0:
+                raise RuntimeError("Could not convert the native model output into a vertical MP4: " + completed.stderr[-2000:])
+        finally:
+            landscape_path.unlink(missing_ok=True)
+
         return {
             "path": str(output_path),
             "frame_count": len(frames),
             "fps": fps,
             "duration_seconds": round(len(frames) / fps, 2),
-            "width": width,
-            "height": height,
+            "width": 720,
+            "height": 1280,
+            "source_width": width,
+            "source_height": height,
+            "portrait_conversion": "center_crop_9_16",
         }
 
 

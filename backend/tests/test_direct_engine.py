@@ -13,10 +13,10 @@ def test_rejects_invalid_cogvideox_frame_count_before_loading_torch(tmp_path):
 
 
 def test_rejects_dimensions_not_aligned_to_16_before_loading_torch(tmp_path):
-    with pytest.raises(ValueError, match="divisible by 16"):
+    with pytest.raises(ValueError, match="720×480"):
         render_clip(
             prompt="A paper boat floating through a stream",
             output_path=tmp_path / "invalid.mp4",
-            width=481,
+            width=480,
             height=720,
         )

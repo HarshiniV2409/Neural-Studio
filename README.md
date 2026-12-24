@@ -7,6 +7,7 @@ Neural Studio is a local-first AI video production application. Its direct video
 - React video studio with 3D cartoon, stickman comedy and stickman history story formats.
 - Five-scene storyboard templates with scene timing and a first-draft voiceover script.
 - Direct CogVideoX 2B inference through Diffusers. No ComfyUI server, workflow JSON or node mapping is used by the new engine.
+- Native 720×480 model output is automatically converted to vertical 720×1280 (9:16) MP4.
 - App-managed hardware diagnostics, model compatibility gate, runtime setup and model download.
 - CUDA/ROCm detection, conservative VRAM/RAM/storage checks and model installation progress.
 - Sequential scene rendering, FFmpeg MP4 assembly, job history and persisted recovery state.

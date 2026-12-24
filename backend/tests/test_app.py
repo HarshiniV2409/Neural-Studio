@@ -72,7 +72,11 @@ def test_preview_mode_cannot_start_video_generation(monkeypatch):
     assert error.value.status_code == 403
 
 
-def test_invalid_model_dimensions_are_rejected():
+def test_model_native_dimensions_are_accepted():
+    api.validate_dimensions(720, 480)
+
+
+def test_non_native_dimensions_are_rejected():
     with pytest.raises(HTTPException) as error:
-        api.validate_dimensions(481, 720)
+        api.validate_dimensions(480, 720)
     assert error.value.status_code == 422

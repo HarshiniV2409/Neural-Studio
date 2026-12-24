@@ -140,7 +140,9 @@ def build_storyboard(topic: str, style: str, duration: int = 45) -> dict[str, An
             f"Action: {visual_direction} {guide['character']} "
             "Use one continuous shot with a single readable action, expressive emotion, "
             "clear foreground and background, stable composition and intentional camera framing. "
-            "Vertical 9:16 composition. No text, subtitles, logos or watermark."
+            "Keep the protagonist and all essential action within the central 9:16 safe area; "
+            "Neural Studio will crop the native landscape render into a vertical video. "
+            "No text, subtitles, logos or watermark."
         )
         scenes.append({
             "id": f"scene-{index + 1}",
