@@ -17,13 +17,13 @@ The model manager installs a compatible PyTorch runtime, Diffusers dependencies 
 The initial release targets NVIDIA CUDA and supported Linux ROCm PyTorch installations. Windows AMD DirectML is not validated by this Diffusers pipeline.
 
 Conservative Neural Studio setup thresholds:
-- GPU VRAM: 8 GB
+- GPU VRAM: 16 GB
 - System RAM: 32 GB
 - Free disk: 40 GB
 
 The official model repository is approximately 13.8 GB, with a 9.52 GB text encoder directory and a 3.39 GB transformer directory. The 32 GB RAM threshold gives the large text encoder and other pipeline components more headroom during loading. The earlier RX 6500M 4 GB / 8 GB RAM machine is below these thresholds, so setup is blocked before model download.
 
-These are conservative application safety thresholds, not guarantees of speed or output quality on every qualifying GPU.
+The unquantized FP16 pipeline is budgeted against the official Diffusers memory figure of about 12.5 GB; 16 GB is the app's safety margin. These are conservative application safety thresholds, not guarantees of speed or output quality on every qualifying GPU.
 
 ## Pipeline settings
 

@@ -1,7 +1,7 @@
 from engine_manager import compatibility_report
 
 
-def hardware(ram=32, vram=12, free_disk=100, backend="CUDA", runtime=True, available=None):
+def hardware(ram=32, vram=16, free_disk=100, backend="CUDA", runtime=True, available=None):
     return {
         "os": "test",
         "python": "3.11",
@@ -57,3 +57,22 @@ def test_low_disk_space_blocks_model_download(monkeypatch):
     result = compatibility_report()
     assert result["compatible"] is False
     assert any("free disk" in reason for reason in result["reasons"])
+
+
+def test_twelve_gb_gpu_is_blocked_for_unquantized_fp16_runtime(monkeypatch):
+    monkeypatch.setattr(
+        "engine_manager.detect_hardware",
+        lambda: hardware(ram=32, vram=12, free_disk=100),
+    )
+    result = compatibility_report()
+    assert result["compatible"] is False
+    assert any("16.0 GB GPU VRAM" in reason for reason in result["reasons"])
+
+
+def test_sixteen_gb_gpu_meets_the_vram_gate(monkeypatch):
+    monkeypatch.setattr(
+        "engine_manager.detect_hardware",
+        lambda: hardware(ram=32, vram=16, free_disk=100),
+    )
+    result = compatibility_report()
+    assert result["compatible"] is True

@@ -457,7 +457,7 @@ function App() {
                 <div className="hardware-stat">
                   <span><Cpu size={14} /> GPU VRAM</span>
                   <b>{accelerator.vram_gb != null ? accelerator.vram_gb + " GB" : "Not detected"}</b>
-                  <small>{accelerator.name ? accelerator.name + " · target 8 GB" : "Target: 8 GB"}</small>
+                  <small>{accelerator.name ? accelerator.name + " · target 16 GB" : "Target: 16 GB"}</small>
                 </div>
                 <div className="hardware-stat">
                   <span><Activity size={14} /> System RAM</span>

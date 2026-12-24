@@ -17,7 +17,7 @@ Neural Studio is a local-first AI video production application. Its direct video
 
 The first engine uses [CogVideoX 2B](https://huggingface.co/zai-org/CogVideoX-2b), an Apache-2.0 open-weight model. The upstream repository is approximately 13.8 GB. The first supported local runtime targets NVIDIA CUDA and supported Linux ROCm PyTorch environments.
 
-Neural Studio uses conservative installation targets of 8 GB GPU VRAM, 32 GB system RAM and 40 GB free disk. These are application safety thresholds, not guarantees of speed or output quality. The actual machine and driver are checked before setup begins.
+Neural Studio uses conservative installation targets of 16 GB GPU VRAM, 32 GB system RAM and 40 GB free disk. These are application safety thresholds, not guarantees of speed or output quality. The actual machine and driver are checked before setup begins.
 
 **The previously reported RX 6500M 4 GB / 8 GB RAM machine does not pass these thresholds.** Neural Studio will block model installation on that machine rather than download weights that are likely to fail. Windows AMD DirectML is not enabled in this first direct engine.
 
