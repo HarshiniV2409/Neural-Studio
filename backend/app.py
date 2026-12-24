@@ -344,7 +344,9 @@ async def engine_status_payload() -> dict[str, Any]:
     }
     try:
         async with httpx.AsyncClient(timeout=5) as client:
-            for endpoint in ("/system_stats", "/queue", "/object_info"):
+            # Prefer the lightweight stats endpoint, then queue. Avoid fetching
+            # the very large /object_info catalogue during a status refresh.
+            for endpoint in ("/system_stats", "/queue"):
                 try:
                     response = await client.get(f"{COMFY}{endpoint}")
                 except httpx.HTTPError:
@@ -359,7 +361,8 @@ async def engine_status_payload() -> dict[str, Any]:
                             result["devices"] = response.json().get("devices", [])
                         except (ValueError, AttributeError):
                             result["devices"] = []
-                elif response.status_code in (401, 403):
+                    break
+                if response.status_code in (401, 403):
                     result["server_reachable"] = True
                     result["protected_endpoints"].append(endpoint)
 

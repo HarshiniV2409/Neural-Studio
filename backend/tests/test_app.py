@@ -59,3 +59,67 @@ def test_restore_jobs_keeps_completed_work(tmp_path, monkeypatch):
     api.restore_jobs()
 
     assert api.JOBS[job_id] == expected
+
+
+class FakeResponse:
+    def __init__(self, status_code, payload=None):
+        self.status_code = status_code
+        self.payload = payload or {}
+
+    def json(self):
+        return self.payload
+
+
+class FakeAsyncClient:
+    responses = {}
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, traceback):
+        return False
+
+    async def get(self, url):
+        endpoint = url.rsplit("/", 1)[-1]
+        return self.responses[endpoint]
+
+
+def test_engine_status_distinguishes_reachable_but_protected_api(tmp_path, monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(api, "PREVIEW_ONLY", False)
+    monkeypatch.setattr(api, "WORKFLOW_PATH", tmp_path / "missing-workflow.json")
+    FakeAsyncClient.responses = {
+        "system_stats": FakeResponse(403),
+        "queue": FakeResponse(403),
+    }
+    monkeypatch.setattr(api.httpx, "AsyncClient", FakeAsyncClient)
+
+    result = asyncio.run(api.engine_status_payload())
+
+    assert result["online"] is True
+    assert result["server_reachable"] is True
+    assert result["api_accessible"] is False
+    assert result["ready_for_submission"] is False
+    assert "protected" in result["message"].lower()
+
+
+def test_engine_status_falls_back_to_queue_when_stats_is_protected(tmp_path, monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(api, "PREVIEW_ONLY", False)
+    monkeypatch.setattr(api, "WORKFLOW_PATH", tmp_path / "missing-workflow.json")
+    FakeAsyncClient.responses = {
+        "system_stats": FakeResponse(403),
+        "queue": FakeResponse(200, {"queue_running": [], "queue_pending": []}),
+    }
+    monkeypatch.setattr(api.httpx, "AsyncClient", FakeAsyncClient)
+
+    result = asyncio.run(api.engine_status_payload())
+
+    assert result["online"] is True
+    assert result["api_accessible"] is True
+    assert result["reachable_endpoints"] == ["/queue"]
