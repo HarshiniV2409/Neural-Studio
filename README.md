@@ -1,37 +1,35 @@
 # Neural Studio
 
-Neural Studio is a local-first AI video generation workstation. It provides a React studio and FastAPI orchestration layer for a ComfyUI server running on the user's own computer.
+Neural Studio is a local-first AI video production workstation. It provides a React studio and FastAPI orchestration layer for a video-generation runtime on the user's own computer.
 
 ## Current implementation
 
 - React + Vite studio interface with 3D cartoon, stickman comedy and stickman history prompt presets.
 - Offline five-scene storyboard templates based on the six supplied reference videos.
-- Import of ComfyUI API-format workflow JSON and explicit node/input mapping for prompt, negative prompt, seed, dimensions and frame count.
-- Local ComfyUI job submission, queue execution polling, error reporting and retrieval of actual saved video files.
-- Sequential multi-scene generation and local FFmpeg assembly into one MP4.
-- Local output storage, backend unit tests and GitHub Actions checks.
+- Local ComfyUI API probing with fallback checks for protected status endpoints.
+- Import of ComfyUI API-format workflows and explicit input bindings (current developer integration path).
+- Local ComfyUI job submission, scene sequencing, actual video retrieval and FFmpeg MP4 assembly.
+- Windows one-click launcher that checks/installs app dependencies, prepares the D: data folder, starts backend/frontend and opens the studio.
+- Backend unit tests and GitHub Actions checks.
 
-**Important:** this is an application and local-runtime integration layer, not a bundled foundation model or verified one-click story-to-video product. A local ComfyUI installation, compatible model files, required custom nodes and a working Save Video workflow must be installed separately. No generated MP4 has yet been verified on the user's PC.
+## Important reality check
 
-Not implemented yet: local narration, caption timing, character reference-image conditioning, scene-to-scene identity verification, and a complete hardware-tested demo.
+This is an application/runtime integration layer, not a bundled or hardware-validated video foundation model. The app does not yet automatically install a model and a compatible workflow, and it has not generated a verified MP4 on the user's PC. Do not describe the current build as a finished one-click text-to-video product.
 
-## Run on Windows
+The previously reported PC has 4 GB GPU VRAM and 8 GB system RAM. Those limits are a serious constraint for modern local video diffusion models. The app must run a compatibility check before any large model download; it must not silently download a model likely to fail.
 
-See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). The intended app and media location is D:. The setup script installs the application only; it does not download video model weights or install ComfyUI.
+## Start
+
+Double-click `run_windows.bat` from the D: drive project folder. It prepares the application dependencies, starts the backend and frontend, and opens the studio. No AI weights are downloaded by this launcher.
 
 ## Architecture
 
 - Frontend: React + Vite
 - Backend: FastAPI + HTTPX
-- Local inference: ComfyUI server API
+- Local inference integration: ComfyUI server API
 - Scene assembly: FFmpeg
-- Job/output storage: local filesystem
-- Model/workflow selection: user-installed ComfyUI workflow with explicit node mapping
-
-## Creative reference notes
-
-The initial storyboard formats are based on three visual styles observed in the six videos supplied for this project. See [docs/REFERENCE_ANALYSIS.md](docs/REFERENCE_ANALYSIS.md).
+- Data/output storage: local filesystem
 
 ## License
 
-Application code: MIT. ComfyUI, model weights, custom nodes and third-party assets are separate components with their own licenses.
+Application code: MIT. ComfyUI, model weights, custom nodes and third-party assets remain under their own licenses.

@@ -125,27 +125,53 @@ async def health():
 
 @app.get("/api/engine/status")
 async def engine_status():
+    """Probe ComfyUI through the backend, with fallbacks for protected endpoints."""
     configured = WORKFLOW_PATH.exists()
+    result = {
+        "online": False,
+        "server_reachable": False,
+        "server": COMFY,
+        "workflow_configured": configured,
+        "devices": [],
+        "reachable_endpoints": [],
+        "ready_for_submission": False,
+        "message": "ComfyUI is not reachable from the Neural Studio backend.",
+    }
     try:
         async with httpx.AsyncClient(timeout=5) as client:
-            response = await client.get(f"{COMFY}/system_stats")
-            response.raise_for_status()
-            stats = response.json()
-        return {
-            "online": True,
-            "server": COMFY,
-            "workflow_configured": configured,
-            "devices": stats.get("devices", []),
-            "ready_for_submission": configured,
-            "message": "ComfyUI is reachable. Workflow validation and model checks happen at job submission."
-            if configured else "ComfyUI is reachable. Import an API workflow to enable generation.",
-        }
+            for endpoint in ("/system_stats", "/queue", "/object_info"):
+                try:
+                    response = await client.get(f"{COMFY}{endpoint}")
+                except httpx.HTTPError:
+                    continue
+                if response.status_code == 200:
+                    result["server_reachable"] = True
+                    result["reachable_endpoints"].append(endpoint)
+                    if endpoint == "/system_stats":
+                        try:
+                            result["devices"] = response.json().get("devices", [])
+                        except ValueError:
+                            pass
+                elif response.status_code in (401, 403):
+                    result["server_reachable"] = True
+                    result["protected_endpoint"] = endpoint
+                if endpoint == "/system_stats" and response.status_code == 200:
+                    break
+
+        result["online"] = result["server_reachable"] and bool(result["reachable_endpoints"])
+        result["ready_for_submission"] = result["online"] and configured
+        if result["ready_for_submission"]:
+            result["message"] = "ComfyUI is reachable and a workflow is configured."
+        elif result["online"] and not configured:
+            result["message"] = "ComfyUI is running. Neural Studio still needs its managed video workflow and model."
+        elif result["server_reachable"]:
+            result["message"] = (
+                "ComfyUI responded, but its API endpoints are protected. "
+                "The backend cannot verify the generation API yet."
+            )
+        return result
     except (httpx.HTTPError, ValueError):
-        return {
-            "online": False, "server": COMFY, "workflow_configured": configured,
-            "devices": [], "ready_for_submission": False,
-            "message": "ComfyUI is not reachable. Start the local server and refresh.",
-        }
+        return result
 
 
 @app.post("/api/engine/workflow")

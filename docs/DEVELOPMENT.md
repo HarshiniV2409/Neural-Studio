@@ -1,35 +1,27 @@
 # Development setup
 
-## Current functionality
+## One-click application launch
 
-The backend connects to a ComfyUI server on the same computer. It accepts API-format workflow JSON, maps prompt/seed/size/frame values to workflow nodes, submits a graph, polls ComfyUI history, and retrieves the saved video.
+On Windows, clone the repository onto D: once. Then double-click `run_windows.bat`. It runs the setup script, creates the backend virtual environment if needed, installs backend dependencies, installs frontend packages only when missing, prepares `D:\NeuralStudioData`, attempts a silent FFmpeg install via winget, starts the backend/frontend and opens the studio.
 
-The story planner creates five offline template scenes. The story-generation endpoint runs each scene through the same local ComfyUI workflow in sequence, then uses FFmpeg to normalize and join the actual returned clips into one MP4. It does not return a fake video if a scene fails.
+The launcher does not install AI video model weights. Model downloads are intentionally separated from application setup until hardware compatibility has been checked.
 
-## Windows setup on D:
+## Current video pipeline
 
-1. Clone this repository into D:\Neural-Studio.
-2. Run PowerShell as a normal user and execute powershell -ExecutionPolicy Bypass -File .\setup_windows.ps1.
-3. Start ComfyUI separately at http://127.0.0.1:8188.
-4. Run run_windows.bat. Open http://localhost:5173. Backend API docs are at http://127.0.0.1:8000/docs.
+The backend probes a local ComfyUI server, accepts an API-format workflow, maps prompt/seed/size/frame values to workflow nodes, submits jobs, polls ComfyUI history, downloads real saved videos, and assembles scene clips into an MP4 using FFmpeg.
 
-The setup script creates D:\NeuralStudioData and a backend environment file. It installs app dependencies only. It does not download models or install ComfyUI. FFmpeg is required for assembling multi-scene stories; install it separately and ensure ffmpeg is on PATH.
+The story planner creates five offline template scenes. Story generation runs each scene through the local ComfyUI workflow in sequence and joins the resulting clips. It does not return a fake video if a scene fails.
 
-## Connect a generation workflow
+## Current limitations
 
-1. In ComfyUI, install a video model and open a working text-to-video workflow.
-2. Export it using Save (API Format). Regular canvas JSON is not accepted.
-3. In Neural Studio, import that JSON.
-4. Map the exact positive prompt node ID and input name. Common text encoder nodes use text as the input name, but node IDs differ. Optionally map negative prompt, seed, width, height and frame count.
-5. Save the mapping and submit one scene or a five-scene story.
-6. The job is marked complete only after Neural Studio finds and downloads saved video files from ComfyUI history. For a story, all scene clips must be retrieved and the final MP4 assembly must succeed.
-
-The workflow must include a video-save node such as ComfyUI's built-in Save Video. If the graph outputs still images only, generation will fail with an explicit error.
+- The current release still requires a compatible local model and a configured workflow.
+- No model weights are bundled or automatically installed.
+- Voiceover synthesis and caption synchronization are not yet integrated.
+- Text-only character descriptions do not guarantee visual identity consistency.
+- A complete end-to-end MP4 has not yet been verified on the user's PC.
 
 ## Tests
 
-Run from backend: .venv\Scripts\python.exe -m pytest
+From backend: `.venv\Scripts\python.exe -m pytest`
 
-Run from frontend: npm run build
-
-Model files, workflow data and generated videos stay outside Git.
+From frontend: `npm run build`
